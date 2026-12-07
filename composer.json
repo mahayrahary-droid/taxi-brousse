@@ -1,0 +1,7 @@
+{
+    "name": "taxi-brousse/manager",
+    "description": "Application de gestion d'une coopérative de taxi-brousse.",
+    "require": {
+        "flightphp/core": "^3.19"
+    }
+}
