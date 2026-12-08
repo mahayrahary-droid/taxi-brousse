@@ -45,8 +45,9 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 
 | Écran ou action | Visiteur | Utilisateur | Gestionnaire | Administrateur |
 |---|---|---|---|---|
-| Consulter l'accueil et se connecter/s'inscrire | À définir | Oui | Oui | Oui |
-| Consulter les clients, services et commandes | À définir | À définir | À définir | À définir |
+| Consulter l'accueil et se connecter/s'inscrire | Oui | Oui | Oui | Oui |
+| Consulter les clients | Non | Oui | Oui | Oui |
+| Consulter les services et commandes | À définir | À définir | À définir | À définir |
 | Créer/modifier une commande | Non | À définir | À définir | À définir |
 | Gérer les clients et les services | Non | À définir | À définir | À définir |
 | Gérer les comptes et les rôles | Non | Non | À définir | À définir |
@@ -54,9 +55,9 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 
 ### Navigation et gestion des clients — mahayrahary-droid
 
-- [ ] Définir une route claire par écran et afficher une page 404 pour une adresse inconnue.
-- [ ] Créer la liste des clients avec pagination, tri, recherche et filtres.
-- [ ] Créer la fiche détaillée d'un client et afficher ses commandes liées.
+- [x] Définir une route claire par écran et afficher une page 404 pour une adresse inconnue.
+- [x] Créer la liste des clients avec pagination, tri, recherche et filtres.
+- [x] Créer la fiche détaillée d'un client et afficher ses commandes liées.
 - [ ] Créer et modifier un client avec validation côté serveur et retours compréhensibles.
 - [ ] Supprimer un client après confirmation ; décider quoi faire si des commandes lui sont liées.
 - [ ] Prévoir les états chargement, erreur, liste vide et succès sur les écrans concernés.
@@ -67,7 +68,7 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 
 - [ ] Gérer les catégories et les services de transport (liste, détail, création, modification et suppression).
 - [ ] Gérer les commandes/réservations et leurs lignes, reliées à un client et à un ou plusieurs services.
-- [ ] Afficher les données liées dans les fiches et éviter les requêtes répétées de type N+1.
+- [x] Afficher les commandes et leurs lignes dans la fiche client en évitant les requêtes répétées de type N+1.
 - [ ] Ajouter pagination, tri, recherche et filtres utiles aux listes de clients, services et commandes.
 - [ ] Valider les formulaires côté serveur, éviter les doubles soumissions et afficher les erreurs sans détails techniques.
 - [ ] Demander confirmation avant une suppression et définir le comportement des données liées.
@@ -90,14 +91,15 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 
 ## Données et base de données
 
-- [ ] **Ensemble :** définir et valider les attributs, types, clés, contraintes et relations des entités imposées :
+- [x] **Mikoja :** proposer les attributs, types, clés et contraintes des entités imposées :
   `User`, `Customer`, `Category`, `Product`, `Order` et `OrderLine`.
-- [ ] **Ensemble :** adapter les noms au domaine et modéliser les relations : un client passe plusieurs commandes ; une commande contient plusieurs lignes ; chaque ligne concerne un service/produit.
-- [ ] **Mikoja :** produire le schéma relationnel et le script SQL de création à partir du modèle approuvé.
+- [ ] **Ensemble :** relire et valider le modèle de données proposé.
+- [x] **Mikoja :** adapter les noms au domaine et modéliser les relations : un client passe plusieurs commandes ; une commande contient plusieurs lignes ; chaque ligne concerne un service/produit.
+- [x] **Mikoja :** produire le schéma relationnel et le script SQL de création à partir du modèle approuvé.
 - [ ] **Mikoja :** ajouter un jeu de données de démonstration sans données personnelles réelles.
 - [ ] **Ensemble :** vérifier les contraintes d'intégrité et le comportement lorsqu'une donnée liée est supprimée.
 
-**Schéma actuel :** la base contient uniquement la table `utilisateurs`. Les autres entités restent à concevoir et à créer.
+**Schéma actuel :** `utilisateurs`, `clients`, `categories`, `produits`, `commandes` et `lignes_commande`.
 
 ## Recherche, conception et sources
 
@@ -125,7 +127,8 @@ Répondre à **chaque piste en 3 à 5 lignes** dans une note de recherche. Citer
 - [x] Projet initialisé avec Flight PHP et SQLite.
 - [x] Inscription, connexion, déconnexion et base des rôles implémentées.
 - [x] Première version du tableau de bord et de l'interface créée.
-- [ ] Gestion des clients, catégories, services et commandes.
+- [x] Liste et fiche client avec commandes liées, recherche, tri, filtres et pagination.
+- [ ] Formulaires CRUD des clients, catégories, services et commandes.
 - [ ] Maquettes, note de recherche, jeu de données et démonstration complète.
 
 ## Organisation Git et règles de travail
