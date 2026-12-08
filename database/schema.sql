@@ -11,13 +11,18 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
 CREATE TABLE IF NOT EXISTS clients (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nom TEXT NOT NULL,
-    telephone TEXT NOT NULL,
+    telephone TEXT,
     email TEXT,
     adresse TEXT,
-    date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    utilisateur_id INTEGER,
+    date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE RESTRICT
 );
 
 CREATE INDEX IF NOT EXISTS idx_clients_nom ON clients(nom COLLATE NOCASE);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_clients_utilisateur
+    ON clients(utilisateur_id);
+CREATE INDEX IF NOT EXISTS idx_clients_email ON clients(email COLLATE NOCASE);
 
 CREATE TABLE IF NOT EXISTS categories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,11 +41,11 @@ CREATE TABLE IF NOT EXISTS produits (
 
 CREATE TABLE IF NOT EXISTS commandes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    client_id INTEGER NOT NULL,
+    client_id INTEGER,
     date_commande TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     statut TEXT NOT NULL DEFAULT 'en_attente'
         CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
-    FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE RESTRICT
+    FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS lignes_commande (
@@ -57,3 +62,45 @@ CREATE INDEX IF NOT EXISTS idx_commandes_client_date
     ON commandes(client_id, date_commande DESC);
 CREATE INDEX IF NOT EXISTS idx_lignes_commande_commande
     ON lignes_commande(commande_id);
+
+CREATE TRIGGER IF NOT EXISTS trg_utilisateur_cree_fiche_client
+AFTER INSERT ON utilisateurs
+WHEN NEW.role = 'utilisateur'
+BEGIN
+    INSERT INTO clients (nom, email, utilisateur_id)
+    VALUES (NEW.nom, NEW.email, NEW.id);
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_utilisateur_redevient_client
+AFTER UPDATE OF role ON utilisateurs
+WHEN NEW.role = 'utilisateur' AND OLD.role <> 'utilisateur'
+BEGIN
+    INSERT INTO clients (nom, email, utilisateur_id)
+    SELECT NEW.nom, NEW.email, NEW.id
+    WHERE NOT EXISTS (
+        SELECT 1 FROM clients WHERE utilisateur_id = NEW.id
+    );
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_client_profil_utilisateur_non_supprimable
+BEFORE DELETE ON clients
+WHEN OLD.utilisateur_id IS NOT NULL
+ AND EXISTS (
+     SELECT 1 FROM utilisateurs
+     WHERE id = OLD.utilisateur_id AND role = 'utilisateur'
+ )
+BEGIN
+    SELECT RAISE(ABORT, 'Un compte utilisateur doit conserver sa fiche client.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_client_profil_utilisateur_non_detachable
+BEFORE UPDATE OF utilisateur_id ON clients
+WHEN OLD.utilisateur_id IS NOT NULL
+ AND OLD.utilisateur_id IS NOT NEW.utilisateur_id
+ AND EXISTS (
+     SELECT 1 FROM utilisateurs
+     WHERE id = OLD.utilisateur_id AND role = 'utilisateur'
+ )
+BEGIN
+    SELECT RAISE(ABORT, 'Une fiche client ne peut pas être détachée de son compte utilisateur.');
+END;

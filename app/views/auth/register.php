@@ -4,10 +4,6 @@
     <p>Quelques informations suffisent pour commencer.</p>
 </div>
 
-<?php if ($error !== ''): ?>
-    <div class="alert alert-danger" role="alert"><?= escape($error) ?></div>
-<?php endif; ?>
-
 <form method="post" action="/register" class="auth-form">
     <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
     <div class="mb-3">
