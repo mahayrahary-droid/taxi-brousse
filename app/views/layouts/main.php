@@ -33,6 +33,9 @@
                         <a class="sidebar-link <?= $currentPath === '/admin/gestionnaires' ? 'active' : '' ?>" href="/admin/gestionnaires">
                             <span class="nav-symbol" aria-hidden="true">G</span> Gestionnaires
                         </a>
+                        <a class="sidebar-link <?= $currentPath === '/admin/utilisateurs' || str_starts_with($currentPath, '/admin/utilisateurs/') ? 'active' : '' ?>" href="/admin/utilisateurs">
+                            <span class="nav-symbol" aria-hidden="true">U</span> Utilisateurs
+                        </a>
                     <?php endif; ?>
                     <a class="sidebar-link <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'active' : '' ?>" href="/clients">
                         <span class="nav-symbol" aria-hidden="true">C</span> Clients

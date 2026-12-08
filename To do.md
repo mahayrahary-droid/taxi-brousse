@@ -41,6 +41,7 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 - [x] Prévoir les quatre rôles : visiteur, utilisateur, gestionnaire et administrateur.
 - [ ] Définir les droits précis dans le tableau de permissions ci-dessous et les vérifier côté serveur.
 - [x] Permettre à l'administrateur de consulter et créer des comptes gestionnaires.
+- [x] Permettre à l'administrateur de rechercher, créer et modifier les comptes utilisateurs ordinaires.
 - [ ] Ajouter la réinitialisation du mot de passe si elle entre dans le périmètre retenu.
 - [ ] Documenter les limites ou choix d'inscription publique et de création du premier compte administrateur.
 - [ ] **Sécurité / intégration :** limiter l'accès d'un utilisateur à sa propre fiche client et à ses données ; actuellement, `/clients` lui permet de consulter d'autres clients. À traiter avec le responsable du module après validation du lien compte–client, sans modifier son contrôleur sans coordination.

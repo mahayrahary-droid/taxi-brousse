@@ -171,4 +171,65 @@ class Utilisateur
     ): int {
         return self::create($database, $name, $email, $password, 'gestionnaire');
     }
+
+    public static function users(PDO $database, string $search = ''): array
+    {
+        $statement = $database->prepare(
+            'SELECT id, nom, email, date_creation
+             FROM utilisateurs
+             WHERE role = :role
+               AND (nom LIKE :search COLLATE NOCASE OR email LIKE :search COLLATE NOCASE)
+             ORDER BY nom COLLATE NOCASE'
+        );
+        $statement->execute([
+            'role' => 'utilisateur',
+            'search' => '%' . $search . '%',
+        ]);
+
+        return $statement->fetchAll();
+    }
+
+    public static function userById(PDO $database, int $userId): ?array
+    {
+        $statement = $database->prepare(
+            'SELECT id, nom, email
+             FROM utilisateurs
+             WHERE id = :id AND role = :role'
+        );
+        $statement->execute([
+            'id' => $userId,
+            'role' => 'utilisateur',
+        ]);
+        $user = $statement->fetch();
+
+        return $user ?: null;
+    }
+
+    public static function createUser(
+        PDO $database,
+        string $name,
+        string $email,
+        string $password
+    ): int {
+        return self::create($database, $name, $email, $password, 'utilisateur');
+    }
+
+    public static function updateUser(
+        PDO $database,
+        int $userId,
+        string $name,
+        string $email
+    ): void {
+        $statement = $database->prepare(
+            'UPDATE utilisateurs
+             SET nom = :nom, email = :email
+             WHERE id = :id AND role = :role'
+        );
+        $statement->execute([
+            'nom' => $name,
+            'email' => $email,
+            'id' => $userId,
+            'role' => 'utilisateur',
+        ]);
+    }
 }
