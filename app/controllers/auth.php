@@ -180,19 +180,31 @@ Flight::route('POST /profile', function () {
         } else {
             $database->beginTransaction();
 
-            if ($profileChanged) {
-                Utilisateur::updateProfile($database, (int) $user['id'], $name, $email);
+            try {
+                if ($profileChanged) {
+                    Utilisateur::updateProfile($database, (int) $user['id'], $name, $email);
+
+                    if ($user['role'] === 'utilisateur') {
+                        Client::syncLinkedProfile($database, (int) $user['id'], $name, $email);
+                    }
+                }
+
+                if ($passwordChanged) {
+                    Utilisateur::updatePassword(
+                        $database,
+                        (int) $user['id'],
+                        $newPassword
+                    );
+                }
+
+                $database->commit();
+            } catch (Throwable $exception) {
+                if ($database->inTransaction()) {
+                    $database->rollBack();
+                }
+                throw $exception;
             }
 
-            if ($passwordChanged) {
-                Utilisateur::updatePassword(
-                    $database,
-                    (int) $user['id'],
-                    $newPassword
-                );
-            }
-
-            $database->commit();
             if ($passwordChanged) {
                 session_regenerate_id(true);
             }
@@ -420,7 +432,19 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
         if (Utilisateur::emailInUse($database, $email, $userId)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
-            Utilisateur::updateUser($database, $userId, $name, $email);
+            $database->beginTransaction();
+
+            try {
+                Utilisateur::updateUser($database, $userId, $name, $email);
+                Client::syncLinkedProfile($database, $userId, $name, $email);
+                $database->commit();
+            } catch (Throwable $exception) {
+                if ($database->inTransaction()) {
+                    $database->rollBack();
+                }
+                throw $exception;
+            }
+
             $_SESSION['flash_message'] = 'Le compte utilisateur a été modifié.';
             Flight::redirect('/admin/utilisateurs');
             return;

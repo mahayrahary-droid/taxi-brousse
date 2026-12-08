@@ -6,10 +6,6 @@
     </div>
 </section>
 
-<?php if ($error !== ''): ?>
-    <div class="alert alert-danger" role="alert"><?= escape($error) ?></div>
-<?php endif; ?>
-
 <section class="dashboard-section">
     <div class="section-heading">
         <div>

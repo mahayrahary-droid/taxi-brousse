@@ -44,7 +44,7 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 - [x] Permettre à l'administrateur de rechercher, créer et modifier les comptes utilisateurs ordinaires.
 - [ ] Ajouter la réinitialisation du mot de passe si elle entre dans le périmètre retenu.
 - [ ] Documenter les limites ou choix d'inscription publique et de création du premier compte administrateur.
-- [x] **Sécurité / intégration :** chaque compte `utilisateur` reçoit une fiche client unique ; il ne peut modifier que sa fiche. Les gestionnaires et administrateurs peuvent gérer les fiches, sans avoir eux-mêmes besoin d'une fiche.
+- [x] **Sécurité / intégration :** chaque compte `utilisateur` reçoit une fiche client unique ; il ne peut modifier que sa fiche. Son nom et son e-mail sont synchronisés vers cette fiche lors des modifications du compte. Les gestionnaires et administrateurs peuvent gérer les fiches, sans avoir eux-mêmes besoin d'une fiche.
 
 | Écran ou action | Visiteur | Utilisateur | Gestionnaire | Administrateur |
 |---|---|---|---|---|
