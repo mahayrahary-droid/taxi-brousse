@@ -112,6 +112,24 @@ class Client
         return $client ?: null;
     }
 
+    public static function syncLinkedProfile(
+        PDO $database,
+        int $userId,
+        string $name,
+        string $email
+    ): void {
+        $statement = $database->prepare(
+            'UPDATE clients
+             SET nom = :nom, email = :email
+             WHERE utilisateur_id = :utilisateur_id'
+        );
+        $statement->execute([
+            'nom' => $name,
+            'email' => $email,
+            'utilisateur_id' => $userId,
+        ]);
+    }
+
     public static function create(PDO $database, array $values): int
     {
         $statement = $database->prepare(

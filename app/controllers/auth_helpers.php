@@ -106,5 +106,6 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
 function renderNotFoundPage(): void
 {
     http_response_code(404);
+    Flight::app()->response()->status(404);
     renderPage('errors/404.php', 'Page introuvable');
 }

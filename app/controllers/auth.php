@@ -180,19 +180,31 @@ Flight::route('POST /profile', function () {
         } else {
             $database->beginTransaction();
 
-            if ($profileChanged) {
-                Utilisateur::updateProfile($database, (int) $user['id'], $name, $email);
+            try {
+                if ($profileChanged) {
+                    Utilisateur::updateProfile($database, (int) $user['id'], $name, $email);
+
+                    if ($user['role'] === 'utilisateur') {
+                        Client::syncLinkedProfile($database, (int) $user['id'], $name, $email);
+                    }
+                }
+
+                if ($passwordChanged) {
+                    Utilisateur::updatePassword(
+                        $database,
+                        (int) $user['id'],
+                        $newPassword
+                    );
+                }
+
+                $database->commit();
+            } catch (Throwable $exception) {
+                if ($database->inTransaction()) {
+                    $database->rollBack();
+                }
+                throw $exception;
             }
 
-            if ($passwordChanged) {
-                Utilisateur::updatePassword(
-                    $database,
-                    (int) $user['id'],
-                    $newPassword
-                );
-            }
-
-            $database->commit();
             if ($passwordChanged) {
                 session_regenerate_id(true);
             }
@@ -208,6 +220,245 @@ Flight::route('POST /profile', function () {
         'error' => $error,
         'name' => is_string($name) ? $name : '',
         'email' => is_string($email) ? $email : '',
+    ]);
+});
+
+Flight::route('GET /admin/gestionnaires', function () {
+    requireRole(['administrateur']);
+    $database = Flight::app()->get('db');
+
+    renderPage('admin/managers.php', 'Gestion des gestionnaires', 'main', [
+        'managers' => Utilisateur::managers($database),
+    ]);
+});
+
+Flight::route('POST /admin/gestionnaires', function () {
+    requireRole(['administrateur']);
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('admin/managers.php', 'Gestion des gestionnaires', 'main', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+            'managers' => Utilisateur::managers(Flight::app()->get('db')),
+        ]);
+        return;
+    }
+
+    $name = $_POST['nom'] ?? '';
+    $email = $_POST['email'] ?? '';
+    $password = $_POST['mot_de_passe'] ?? '';
+    $passwordConfirmation = $_POST['confirmation'] ?? '';
+
+    if (
+        !is_string($name)
+        || !is_string($email)
+        || !is_string($password)
+        || !is_string($passwordConfirmation)
+    ) {
+        $error = 'Veuillez vérifier les informations saisies.';
+    } elseif (trim($name) === '' || strlen(trim($name)) > 100) {
+        $error = 'Le nom est obligatoire et ne peut pas dépasser 100 caractères.';
+    } elseif (!filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        $error = 'Veuillez saisir une adresse e-mail valide.';
+    } elseif (strlen($password) < 8) {
+        $error = 'Le mot de passe doit contenir au moins 8 caractères.';
+    } elseif ($password !== $passwordConfirmation) {
+        $error = 'Les mots de passe ne correspondent pas.';
+    } else {
+        $database = Flight::app()->get('db');
+        $email = trim($email);
+
+        if (Utilisateur::emailExists($database, $email)) {
+            $error = 'Cette adresse e-mail est déjà utilisée.';
+        } else {
+            Utilisateur::createManager($database, trim($name), $email, $password);
+            $_SESSION['flash_message'] = 'Le compte gestionnaire a été créé.';
+            Flight::redirect('/admin/gestionnaires');
+            return;
+        }
+    }
+
+    Flight::app()->response()->status(422);
+    renderPage('admin/managers.php', 'Gestion des gestionnaires', 'main', [
+        'error' => $error,
+        'managers' => Utilisateur::managers(Flight::app()->get('db')),
+        'name' => is_string($name) ? $name : '',
+        'email' => is_string($email) ? $email : '',
+    ]);
+});
+
+Flight::route('GET /admin/utilisateurs', function () {
+    requireRole(['administrateur']);
+
+    $search = $_GET['q'] ?? '';
+    if (!is_string($search)) {
+        $search = '';
+    }
+    $search = trim($search);
+    $database = Flight::app()->get('db');
+
+    renderPage('admin/users.php', 'Gestion des utilisateurs', 'main', [
+        'users' => Utilisateur::users($database, $search),
+        'search' => $search,
+    ]);
+});
+
+Flight::route('POST /admin/utilisateurs', function () {
+    requireRole(['administrateur']);
+
+    $database = Flight::app()->get('db');
+    $search = $_POST['q'] ?? '';
+    if (!is_string($search)) {
+        $search = '';
+    }
+    $search = trim($search);
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('admin/users.php', 'Gestion des utilisateurs', 'main', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+            'users' => Utilisateur::users($database, $search),
+            'search' => $search,
+        ]);
+        return;
+    }
+
+    $name = $_POST['nom'] ?? '';
+    $email = $_POST['email'] ?? '';
+    $password = $_POST['mot_de_passe'] ?? '';
+    $passwordConfirmation = $_POST['confirmation'] ?? '';
+
+    if (
+        !is_string($name)
+        || !is_string($email)
+        || !is_string($password)
+        || !is_string($passwordConfirmation)
+    ) {
+        $error = 'Veuillez vérifier les informations saisies.';
+    } elseif (trim($name) === '' || strlen(trim($name)) > 100) {
+        $error = 'Le nom est obligatoire et ne peut pas dépasser 100 caractères.';
+    } elseif (!filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        $error = 'Veuillez saisir une adresse e-mail valide.';
+    } elseif (strlen($password) < 8) {
+        $error = 'Le mot de passe doit contenir au moins 8 caractères.';
+    } elseif ($password !== $passwordConfirmation) {
+        $error = 'Les mots de passe ne correspondent pas.';
+    } else {
+        $name = trim($name);
+        $email = trim($email);
+
+        if (Utilisateur::emailExists($database, $email)) {
+            $error = 'Cette adresse e-mail est déjà utilisée.';
+        } else {
+            Utilisateur::createUser($database, $name, $email, $password);
+            $_SESSION['flash_message'] = 'Le compte utilisateur a été créé.';
+            Flight::redirect('/admin/utilisateurs');
+            return;
+        }
+    }
+
+    Flight::app()->response()->status(422);
+    renderPage('admin/users.php', 'Gestion des utilisateurs', 'main', [
+        'error' => $error,
+        'users' => Utilisateur::users($database, $search),
+        'search' => $search,
+        'name' => is_string($name) ? $name : '',
+        'email' => is_string($email) ? $email : '',
+    ]);
+});
+
+Flight::route('GET /admin/utilisateurs/@id', function ($id) {
+    requireRole(['administrateur']);
+
+    $userId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($userId === false) {
+        Flight::app()->response()->status(404);
+        renderNotFoundPage();
+        return;
+    }
+
+    $user = Utilisateur::userById(Flight::app()->get('db'), $userId);
+    if (!$user) {
+        Flight::app()->response()->status(404);
+        renderNotFoundPage();
+        return;
+    }
+
+    renderPage('admin/edit_user.php', 'Modifier un utilisateur', 'main', [
+        'account' => $user,
+    ]);
+});
+
+Flight::route('POST /admin/utilisateurs/@id', function ($id) {
+    requireRole(['administrateur']);
+
+    $userId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($userId === false) {
+        Flight::app()->response()->status(404);
+        renderNotFoundPage();
+        return;
+    }
+
+    $database = Flight::app()->get('db');
+    $account = Utilisateur::userById($database, $userId);
+    if (!$account) {
+        Flight::app()->response()->status(404);
+        renderNotFoundPage();
+        return;
+    }
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('admin/edit_user.php', 'Modifier un utilisateur', 'main', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+            'account' => $account,
+        ]);
+        return;
+    }
+
+    $name = $_POST['nom'] ?? '';
+    $email = $_POST['email'] ?? '';
+
+    if (!is_string($name) || !is_string($email)) {
+        $error = 'Veuillez vérifier les informations saisies.';
+    } elseif (trim($name) === '' || strlen(trim($name)) > 100) {
+        $error = 'Le nom est obligatoire et ne peut pas dépasser 100 caractères.';
+    } elseif (!filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        $error = 'Veuillez saisir une adresse e-mail valide.';
+    } else {
+        $name = trim($name);
+        $email = trim($email);
+
+        if (Utilisateur::emailInUse($database, $email, $userId)) {
+            $error = 'Cette adresse e-mail est déjà utilisée.';
+        } else {
+            $database->beginTransaction();
+
+            try {
+                Utilisateur::updateUser($database, $userId, $name, $email);
+                Client::syncLinkedProfile($database, $userId, $name, $email);
+                $database->commit();
+            } catch (Throwable $exception) {
+                if ($database->inTransaction()) {
+                    $database->rollBack();
+                }
+                throw $exception;
+            }
+
+            $_SESSION['flash_message'] = 'Le compte utilisateur a été modifié.';
+            Flight::redirect('/admin/utilisateurs');
+            return;
+        }
+    }
+
+    Flight::app()->response()->status(422);
+    renderPage('admin/edit_user.php', 'Modifier un utilisateur', 'main', [
+        'error' => $error,
+        'account' => [
+            'id' => $userId,
+            'nom' => is_string($name) ? $name : '',
+            'email' => is_string($email) ? $email : '',
+        ],
     ]);
 });
 
