@@ -114,6 +114,103 @@ Flight::route('POST /logout', function () {
     Flight::redirect('/');
 });
 
+Flight::route('GET /profile', function () {
+    requireLogin();
+    renderPage('auth/profile.php', 'Mon profil');
+});
+
+Flight::route('POST /profile', function () {
+    $user = requireLogin();
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('auth/profile.php', 'Mon profil', 'main', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
+        return;
+    }
+
+    $name = $_POST['nom'] ?? '';
+    $email = $_POST['email'] ?? '';
+    $currentPassword = $_POST['mot_de_passe_actuel'] ?? '';
+    $newPassword = $_POST['nouveau_mot_de_passe'] ?? '';
+    $passwordConfirmation = $_POST['confirmation_mot_de_passe'] ?? '';
+
+    if (
+        !is_string($name)
+        || !is_string($email)
+        || !is_string($currentPassword)
+        || !is_string($newPassword)
+        || !is_string($passwordConfirmation)
+    ) {
+        $error = 'Veuillez vérifier les informations saisies.';
+    } elseif (trim($name) === '' || strlen(trim($name)) > 100) {
+        $error = 'Le nom est obligatoire et ne peut pas dépasser 100 caractères.';
+    } elseif (!filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        $error = 'Veuillez saisir une adresse e-mail valide.';
+    } elseif (
+        ($newPassword !== '' || $passwordConfirmation !== '')
+        && ($newPassword === '' || $passwordConfirmation === '')
+    ) {
+        $error = 'Veuillez saisir et confirmer le nouveau mot de passe.';
+    } elseif ($newPassword !== '' && strlen($newPassword) < 8) {
+        $error = 'Le nouveau mot de passe doit contenir au moins 8 caractères.';
+    } elseif ($newPassword !== '' && $newPassword !== $passwordConfirmation) {
+        $error = 'Les nouveaux mots de passe ne correspondent pas.';
+    } else {
+        $name = trim($name);
+        $email = trim($email);
+        $emailChanged = strcasecmp($email, $user['email']) !== 0;
+        $passwordChanged = $newPassword !== '';
+        $profileChanged = $name !== $user['nom'] || $emailChanged;
+        $database = Flight::app()->get('db');
+
+        if (!$profileChanged && !$passwordChanged) {
+            $error = 'Aucune modification à enregistrer.';
+        } elseif (
+            ($emailChanged || $passwordChanged)
+            && !Utilisateur::passwordMatches($database, (int) $user['id'], $currentPassword)
+        ) {
+            $error = 'Le mot de passe actuel est incorrect.';
+        } elseif (
+            $emailChanged
+            && Utilisateur::emailInUse($database, $email, (int) $user['id'])
+        ) {
+            $error = 'Cette adresse e-mail est déjà utilisée.';
+        } else {
+            $database->beginTransaction();
+
+            if ($profileChanged) {
+                Utilisateur::updateProfile($database, (int) $user['id'], $name, $email);
+            }
+
+            if ($passwordChanged) {
+                Utilisateur::updatePassword(
+                    $database,
+                    (int) $user['id'],
+                    $newPassword
+                );
+            }
+
+            $database->commit();
+            if ($passwordChanged) {
+                session_regenerate_id(true);
+            }
+            unset($_SESSION['csrf_token']);
+            $_SESSION['flash_message'] = 'Votre profil a été mis à jour.';
+            Flight::redirect('/profile');
+            return;
+        }
+    }
+
+    Flight::app()->response()->status(422);
+    renderPage('auth/profile.php', 'Mon profil', 'main', [
+        'error' => $error,
+        'name' => is_string($name) ? $name : '',
+        'email' => is_string($email) ? $email : '',
+    ]);
+});
+
 Flight::route('GET /dashboard', function () {
     $user = requireLogin();
     $userCounts = [];

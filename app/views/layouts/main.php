@@ -26,6 +26,9 @@
                     <a class="sidebar-link <?= $currentPath === '/dashboard' ? 'active' : '' ?>" href="/dashboard">
                         <span class="nav-symbol" aria-hidden="true">T</span> Tableau de bord
                     </a>
+                    <a class="sidebar-link <?= $currentPath === '/profile' ? 'active' : '' ?>" href="/profile">
+                        <span class="nav-symbol" aria-hidden="true">P</span> Mon profil
+                    </a>
                     <a class="sidebar-link <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'active' : '' ?>" href="/clients">
                         <span class="nav-symbol" aria-hidden="true">C</span> Clients
                     </a>

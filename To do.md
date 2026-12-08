@@ -42,6 +42,7 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 - [ ] Définir les droits précis dans le tableau de permissions ci-dessous et les vérifier côté serveur.
 - [ ] Ajouter la réinitialisation du mot de passe si elle entre dans le périmètre retenu.
 - [ ] Documenter les limites ou choix d'inscription publique et de création du premier compte administrateur.
+- [ ] **Sécurité / intégration :** limiter l'accès d'un utilisateur à sa propre fiche client et à ses données ; actuellement, `/clients` lui permet de consulter d'autres clients. À traiter avec le responsable du module après validation du lien compte–client, sans modifier son contrôleur sans coordination.
 
 | Écran ou action | Visiteur | Utilisateur | Gestionnaire | Administrateur |
 |---|---|---|---|---|
@@ -77,8 +78,8 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 
 - [ ] Choisir des indicateurs utiles au suivi des clients, services et commandes.
 - [ ] Ajouter un graphique adapté aux données retenues et expliquer ce choix.
-- [ ] Permettre à l'utilisateur de modifier son profil et son mot de passe.
-- [ ] Demander une vérification supplémentaire pour les changements sensibles.
+- [x] Permettre à l'utilisateur de modifier son profil et son mot de passe.
+- [x] Demander une vérification supplémentaire pour les changements sensibles.
 - [ ] Finaliser le menu, les écrans et les états visuels (chargement, vide, erreur, succès).
 - [ ] Vérifier l'accessibilité des contrastes, textes et zones tactiles à partir de sources citées.
 

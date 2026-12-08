@@ -25,6 +25,61 @@ class Utilisateur
         return $user ?: null;
     }
 
+    public static function emailInUse(PDO $database, string $email, int $userId): bool
+    {
+        $statement = $database->prepare(
+            'SELECT id FROM utilisateurs
+             WHERE email = :email AND id != :id
+             LIMIT 1'
+        );
+        $statement->execute([
+            'email' => $email,
+            'id' => $userId,
+        ]);
+
+        return (bool) $statement->fetch();
+    }
+
+    public static function passwordMatches(PDO $database, int $userId, string $password): bool
+    {
+        $statement = $database->prepare(
+            'SELECT mot_de_passe FROM utilisateurs WHERE id = :id'
+        );
+        $statement->execute(['id' => $userId]);
+        $hash = $statement->fetchColumn();
+
+        return is_string($hash) && password_verify($password, $hash);
+    }
+
+    public static function updateProfile(
+        PDO $database,
+        int $userId,
+        string $name,
+        string $email
+    ): void {
+        $statement = $database->prepare(
+            'UPDATE utilisateurs
+             SET nom = :nom, email = :email
+             WHERE id = :id'
+        );
+        $statement->execute([
+            'nom' => $name,
+            'email' => $email,
+            'id' => $userId,
+        ]);
+    }
+
+    public static function updatePassword(PDO $database, int $userId, string $password): void
+    {
+        $statement = $database->prepare(
+            'UPDATE utilisateurs SET mot_de_passe = :mot_de_passe WHERE id = :id'
+        );
+        $statement->execute([
+            'mot_de_passe' => password_hash($password, PASSWORD_DEFAULT),
+            'id' => $userId,
+        ]);
+    }
+
     public static function create(
         PDO $database,
         string $name,
