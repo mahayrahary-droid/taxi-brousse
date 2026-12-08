@@ -72,4 +72,16 @@ class Utilisateur
 
         return $counts;
     }
+
+    public static function latestUsers(PDO $database): array
+    {
+        $statement = $database->query(
+            'SELECT nom, email, role, date_creation
+             FROM utilisateurs
+             ORDER BY id DESC
+             LIMIT 10'
+        );
+
+        return $statement->fetchAll();
+    }
 }

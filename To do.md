@@ -85,10 +85,10 @@ Identité visuelle souhaitée :
 - [x] Sidebar de navigation.
 - [x] Barre supérieure.
 - [x] Tableau de bord avec cartes statistiques.
-- [ ] Tableaux avec recherche et filtres.
-- [ ] Formulaires d'ajout et de modification.
-- [ ] Fenêtres de confirmation.
-- [ ] Notifications de succès et d'erreur.
+- [x] Tableaux avec recherche et filtres.
+- [ ] Formulaires d'ajout et de modification (reportés aux modules CRUD).
+- [x] Fenêtres de confirmation.
+- [x] Notifications de succès et d'erreur.
 - [x] Interface adaptée aux téléphones.
 
 ## 4. Sécurité et règles métier
@@ -137,7 +137,7 @@ Règles :
 
 - [ ] Phase 1 : Initialisation et base de données.
 - [ ] Phase 2 : Authentification et rôles.
-- [ ] Phase 3 : Interface générale et tableau de bord.
+- [x] Phase 3 : Interface générale et tableau de bord.
 - [ ] Phase 4 : Gestion du transport.
 - [ ] Phase 5 : Réservations et billetterie.
 - [ ] Phase 6 : Paiements et finances.

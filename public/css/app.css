@@ -367,6 +367,81 @@ a:hover {
     font-size: .86rem;
 }
 
+.table-tools {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.table-tools .form-control {
+    max-width: 360px;
+}
+
+.table-tools .form-select {
+    max-width: 210px;
+}
+
+.table-card {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--white);
+}
+
+.table-card .table {
+    --bs-table-bg: transparent;
+    color: var(--anthracite);
+    font-size: .86rem;
+}
+
+.table-card thead th {
+    padding: 14px 17px;
+    border-bottom-color: var(--border);
+    background: #f7f9f6;
+    color: var(--muted);
+    font-size: .72rem;
+    font-weight: 750;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.table-card tbody td {
+    padding: 14px 17px;
+    border-bottom-color: #edf0ec;
+    color: #64716b;
+}
+
+.table-card tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.table-primary-value {
+    color: var(--anthracite) !important;
+    font-weight: 680;
+}
+
+.table-role {
+    display: inline-block;
+    padding: 5px 9px;
+    border-radius: 999px;
+    background: var(--emerald-light);
+    color: var(--emerald);
+    font-size: .74rem;
+    font-weight: 700;
+}
+
+.table-empty {
+    padding: 24px !important;
+    color: var(--muted) !important;
+    text-align: center;
+}
+
+.app-alert {
+    border: 0;
+    border-radius: 11px;
+}
+
 .text-link {
     color: var(--emerald);
     font-size: .84rem;
@@ -792,6 +867,15 @@ a:hover {
     .section-heading {
         align-items: flex-start;
         flex-direction: column;
+    }
+
+    .table-tools {
+        flex-direction: column;
+    }
+
+    .table-tools .form-control,
+    .table-tools .form-select {
+        max-width: none;
     }
 
     .stat-card {

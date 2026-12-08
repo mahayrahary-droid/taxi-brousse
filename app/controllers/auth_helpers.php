@@ -69,6 +69,9 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
     $csrfToken = csrfToken();
     $error = $data['error'] ?? '';
     $userCounts = $data['userCounts'] ?? [];
+    $latestUsers = $data['latestUsers'] ?? [];
+    $successMessage = $_SESSION['flash_message'] ?? '';
+    unset($_SESSION['flash_message']);
 
     ob_start();
     require dirname(__DIR__) . '/views/' . $viewFile;

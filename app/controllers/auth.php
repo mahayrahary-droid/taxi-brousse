@@ -52,6 +52,7 @@ Flight::route('POST /register', function () {
                 $password
             );
             session_regenerate_id(true);
+            $_SESSION['flash_message'] = 'Votre compte a été créé.';
             Flight::redirect('/dashboard');
             return;
         }
@@ -96,6 +97,7 @@ Flight::route('POST /login', function () {
 
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
+    $_SESSION['flash_message'] = 'Connexion réussie.';
     Flight::redirect('/dashboard');
 });
 
@@ -107,7 +109,8 @@ Flight::route('POST /logout', function () {
     }
 
     $_SESSION = [];
-    session_destroy();
+    session_regenerate_id(true);
+    $_SESSION['flash_message'] = 'Vous êtes maintenant déconnecté.';
     Flight::redirect('/');
 });
 
@@ -117,10 +120,14 @@ Flight::route('GET /dashboard', function () {
     if ($user['role'] === 'administrateur') {
         $database = Flight::app()->get('db');
         $userCounts = Utilisateur::countByRole($database);
+        $latestUsers = Utilisateur::latestUsers($database);
+    } else {
+        $latestUsers = [];
     }
 
     renderPage('dashboard/index.php', 'Tableau de bord', 'main', [
         'userCounts' => $userCounts,
+        'latestUsers' => $latestUsers,
     ]);
 });
 

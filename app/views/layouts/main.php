@@ -35,7 +35,7 @@
                             <span><?= escape(ucfirst($user['role'])) ?></span>
                         </div>
                     </div>
-                    <form method="post" action="/logout">
+                    <form method="post" action="/logout" data-confirm="Voulez-vous vraiment vous déconnecter ?">
                         <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
                         <button class="sidebar-logout" type="submit">Se déconnecter</button>
                     </form>
@@ -55,6 +55,9 @@
                     </div>
                 </header>
                 <main class="page-content">
+                    <?php if ($successMessage !== ''): ?>
+                        <div class="alert alert-success app-alert" role="status"><?= escape($successMessage) ?></div>
+                    <?php endif; ?>
                     <?= $content ?>
                 </main>
                 <footer class="app-footer">TaxiBrousse Manager <span>·</span> Gestion coopérative</footer>
@@ -71,7 +74,12 @@
                 <a class="btn btn-orange" href="/register">Créer un compte</a>
             </nav>
         </header>
-        <main class="public-content"><?= $content ?></main>
+        <main class="public-content">
+            <?php if ($successMessage !== ''): ?>
+                <div class="alert alert-success app-alert" role="status"><?= escape($successMessage) ?></div>
+            <?php endif; ?>
+            <?= $content ?>
+        </main>
         <footer class="public-footer">TaxiBrousse Manager <span>·</span> Madagascar</footer>
     <?php endif; ?>
     <script src="/js/app.js"></script>

@@ -21,3 +21,42 @@ if (sidebar && sidebarToggle && sidebarBackdrop) {
 
     sidebarBackdrop.addEventListener('click', closeSidebar);
 }
+
+document.querySelectorAll('form[data-confirm]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        if (!window.confirm(form.dataset.confirm)) {
+            event.preventDefault();
+        }
+    });
+});
+
+const userTable = document.querySelector('[data-user-table]');
+const userSearch = document.querySelector('[data-table-search]');
+const userRoleFilter = document.querySelector('[data-table-role-filter]');
+
+if (userTable && userSearch && userRoleFilter) {
+    const userRows = Array.from(userTable.querySelectorAll('tbody tr[data-role]'));
+    const emptyRow = userTable.querySelector('[data-table-empty]');
+
+    function filterUsers() {
+        const searchText = userSearch.value.trim().toLocaleLowerCase();
+        const selectedRole = userRoleFilter.value;
+        let visibleCount = 0;
+
+        userRows.forEach((row) => {
+            const matchesSearch = row.dataset.searchValues.includes(searchText);
+            const matchesRole = selectedRole === '' || row.dataset.role === selectedRole;
+            const isVisible = matchesSearch && matchesRole;
+
+            row.hidden = !isVisible;
+            if (isVisible) {
+                visibleCount += 1;
+            }
+        });
+
+        emptyRow.hidden = visibleCount > 0;
+    }
+
+    userSearch.addEventListener('input', filterUsers);
+    userRoleFilter.addEventListener('change', filterUsers);
+}
