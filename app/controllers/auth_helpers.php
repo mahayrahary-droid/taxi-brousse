@@ -79,6 +79,13 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
     $direction = $data['direction'] ?? 'asc';
     $sortLinks = $data['sortLinks'] ?? [];
     $totalClients = $data['totalClients'] ?? 0;
+    $canManageClients = $data['canManageClients'] ?? false;
+    $canEditClient = $data['canEditClient'] ?? false;
+    $canDeleteClient = $data['canDeleteClient'] ?? false;
+    $isUserClientView = $data['isUserClientView'] ?? false;
+    $isOwnClientProfile = $data['isOwnClientProfile'] ?? false;
+    $formValues = $data['formValues'] ?? [];
+    $clientId = $data['clientId'] ?? null;
     $page = $data['page'] ?? 1;
     $totalPages = $data['totalPages'] ?? 1;
     $previousUrl = $data['previousUrl'] ?? null;
@@ -87,6 +94,9 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
     unset($_SESSION['flash_message']);
 
     ob_start();
+    if ($error !== '') {
+        echo '<div class="alert alert-danger app-alert" role="alert">' . escape($error) . '</div>';
+    }
     require dirname(__DIR__) . '/views/' . $viewFile;
     $content = ob_get_clean();
 

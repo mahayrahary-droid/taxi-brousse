@@ -39,18 +39,19 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 - [x] Inscription, connexion et déconnexion.
 - [x] Stockage des mots de passe avec `password_hash()` et vérification avec `password_verify()`.
 - [x] Prévoir les quatre rôles : visiteur, utilisateur, gestionnaire et administrateur.
-- [ ] Définir les droits précis dans le tableau de permissions ci-dessous et les vérifier côté serveur.
+- [ ] Définir les droits précis des autres modules dans le tableau ci-dessous et les vérifier côté serveur.
 - [ ] Ajouter la réinitialisation du mot de passe si elle entre dans le périmètre retenu.
 - [ ] Documenter les limites ou choix d'inscription publique et de création du premier compte administrateur.
-- [ ] **Sécurité / intégration :** limiter l'accès d'un utilisateur à sa propre fiche client et à ses données ; actuellement, `/clients` lui permet de consulter d'autres clients. À traiter avec le responsable du module après validation du lien compte–client, sans modifier son contrôleur sans coordination.
+- [x] **Sécurité / intégration :** chaque compte `utilisateur` reçoit une fiche client unique ; il ne peut modifier que sa fiche. Les gestionnaires et administrateurs peuvent gérer les fiches, sans avoir eux-mêmes besoin d'une fiche.
 
 | Écran ou action | Visiteur | Utilisateur | Gestionnaire | Administrateur |
 |---|---|---|---|---|
 | Consulter l'accueil et se connecter/s'inscrire | Oui | Oui | Oui | Oui |
-| Consulter les clients | Non | Oui | Oui | Oui |
+| Consulter les clients | Non | Sa fiche associée uniquement | Oui | Oui |
 | Consulter les services et commandes | À définir | À définir | À définir | À définir |
 | Créer/modifier une commande | Non | À définir | À définir | À définir |
-| Gérer les clients et les services | Non | À définir | À définir | À définir |
+| Créer/modifier/supprimer les clients | Non | Non | Oui | Oui |
+| Gérer les services | Non | À définir | À définir | À définir |
 | Gérer les comptes et les rôles | Non | Non | À définir | À définir |
 | Consulter le tableau de bord | Non | À définir | À définir | À définir |
 
@@ -59,9 +60,9 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 - [x] Définir une route claire par écran et afficher une page 404 pour une adresse inconnue.
 - [x] Créer la liste des clients avec pagination, tri, recherche et filtres.
 - [x] Créer la fiche détaillée d'un client et afficher ses commandes liées.
-- [ ] Créer et modifier un client avec validation côté serveur et retours compréhensibles.
-- [ ] Supprimer un client après confirmation ; décider quoi faire si des commandes lui sont liées.
-- [ ] Prévoir les états chargement, erreur, liste vide et succès sur les écrans concernés.
+- [x] Créer et modifier un client avec validation côté serveur et retours compréhensibles.
+- [x] Supprimer un client après confirmation ; conserver les commandes et mettre `commandes.client_id` à `NULL`.
+- [x] Prévoir les états chargement, erreur, liste vide et succès sur les écrans concernés.
 
 ## Niveau 2 — Application complète
 
@@ -96,11 +97,12 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
   `User`, `Customer`, `Category`, `Product`, `Order` et `OrderLine`.
 - [ ] **Ensemble :** relire et valider le modèle de données proposé.
 - [x] **Mikoja :** adapter les noms au domaine et modéliser les relations : un client passe plusieurs commandes ; une commande contient plusieurs lignes ; chaque ligne concerne un service/produit.
+- [x] **Ensemble :** créer automatiquement une fiche liée à chaque compte de rôle `utilisateur` ; la fiche peut avoir un téléphone non renseigné à l'inscription.
 - [x] **Mikoja :** produire le schéma relationnel et le script SQL de création à partir du modèle approuvé.
-- [ ] **Mikoja :** ajouter un jeu de données de démonstration sans données personnelles réelles.
+- [x] **Mikoja :** ajouter un jeu de données de démonstration sans données personnelles réelles.
 - [ ] **Ensemble :** vérifier les contraintes d'intégrité et le comportement lorsqu'une donnée liée est supprimée.
 
-**Schéma actuel :** `utilisateurs`, `clients`, `categories`, `produits`, `commandes` et `lignes_commande`.
+**Schéma actuel :** `utilisateurs`, `clients`, `categories`, `produits`, `commandes` et `lignes_commande`. Chaque compte de rôle `utilisateur` possède une fiche unique non supprimable tant que le compte existe. Les fiches sans compte peuvent être supprimées ; leurs commandes restent conservées avec un `client_id` à `NULL`.
 
 ## Recherche, conception et sources
 
@@ -118,7 +120,7 @@ Répondre à **chaque piste en 3 à 5 lignes** dans une note de recherche. Citer
 ## Livrables et démonstration
 
 - [ ] **Ensemble :** dépôt Git à jour avec un README d'installation et d'utilisation.
-- [ ] **Mikoja :** script SQL du schéma et jeu de données de démonstration ; **ensemble :** les vérifier.
+- [x] **Mikoja :** script SQL du schéma ; **ensemble :** seeder des comptes et données de démonstration et vérification.
 - [ ] **Ensemble :** maquettes, application fonctionnelle correspondant au niveau annoncé et note de recherche sourcée.
 - [ ] **Ensemble :** démonstration — s'inscrire, créer un client et une commande, filtrer une liste, tenter une action interdite, supprimer avec confirmation et consulter le tableau de bord.
 - [ ] **Ensemble :** préparer les deux membres à présenter l'ensemble du projet et ses limites.
@@ -130,7 +132,7 @@ Répondre à **chaque piste en 3 à 5 lignes** dans une note de recherche. Citer
 - [x] Première version du tableau de bord et de l'interface créée.
 - [x] Liste et fiche client avec commandes liées, recherche, tri, filtres et pagination.
 - [ ] Formulaires CRUD des clients, catégories, services et commandes.
-- [ ] Maquettes, note de recherche, jeu de données et démonstration complète.
+- [ ] Maquettes, note de recherche et démonstration complète.
 
 ## Organisation Git et règles de travail
 

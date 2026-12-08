@@ -10,10 +10,16 @@ class Client
         string $filter,
         string $sort,
         string $direction,
-        int $requestedPage
+        int $requestedPage,
+        ?int $userId = null
     ): array {
         $conditions = [];
         $parameters = [];
+
+        if ($userId !== null) {
+            $conditions[] = 'c.utilisateur_id = :utilisateur_id';
+            $parameters['utilisateur_id'] = $userId;
+        }
 
         if ($search !== '') {
             $escapedSearch = strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']);
@@ -83,7 +89,7 @@ class Client
     public static function findById(PDO $database, int $id): ?array
     {
         $statement = $database->prepare(
-            'SELECT id, nom, telephone, email, adresse, date_creation
+            'SELECT id, nom, telephone, email, adresse, utilisateur_id, date_creation
              FROM clients
              WHERE id = :id'
         );
@@ -91,6 +97,62 @@ class Client
         $client = $statement->fetch();
 
         return $client ?: null;
+    }
+
+    public static function findByUserId(PDO $database, int $userId): ?array
+    {
+        $statement = $database->prepare(
+            'SELECT id, nom, telephone, email, adresse, utilisateur_id, date_creation
+             FROM clients
+             WHERE utilisateur_id = :utilisateur_id'
+        );
+        $statement->execute(['utilisateur_id' => $userId]);
+        $client = $statement->fetch();
+
+        return $client ?: null;
+    }
+
+    public static function create(PDO $database, array $values): int
+    {
+        $statement = $database->prepare(
+            'INSERT INTO clients (nom, telephone, email, adresse, utilisateur_id)
+             VALUES (:nom, :telephone, :email, :adresse, :utilisateur_id)'
+        );
+        $statement->execute([
+            'nom' => $values['nom'],
+            'telephone' => $values['telephone'] !== '' ? $values['telephone'] : null,
+            'email' => $values['email'] !== '' ? $values['email'] : null,
+            'adresse' => $values['adresse'] !== '' ? $values['adresse'] : null,
+            'utilisateur_id' => $values['utilisateur_id'],
+        ]);
+
+        return (int) $database->lastInsertId();
+    }
+
+    public static function update(PDO $database, int $id, array $values): void
+    {
+        $statement = $database->prepare(
+            'UPDATE clients
+             SET nom = :nom, telephone = :telephone, email = :email,
+                 adresse = :adresse, utilisateur_id = :utilisateur_id
+             WHERE id = :id'
+        );
+        $statement->execute([
+            'nom' => $values['nom'],
+            'telephone' => $values['telephone'] !== '' ? $values['telephone'] : null,
+            'email' => $values['email'] !== '' ? $values['email'] : null,
+            'adresse' => $values['adresse'] !== '' ? $values['adresse'] : null,
+            'utilisateur_id' => $values['utilisateur_id'],
+            'id' => $id,
+        ]);
+    }
+
+    public static function delete(PDO $database, int $id): bool
+    {
+        $statement = $database->prepare('DELETE FROM clients WHERE id = :id');
+        $statement->execute(['id' => $id]);
+
+        return $statement->rowCount() === 1;
     }
 
     public static function ordersWithLines(PDO $database, int $clientId): array

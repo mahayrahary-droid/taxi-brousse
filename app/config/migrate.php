@@ -1,0 +1,161 @@
+<?php
+
+function migrateDatabase(PDO $database, string $schemaPath): void
+{
+    $clientsTableExists = $database->query(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'clients'"
+    )->fetchColumn();
+    if ($clientsTableExists) {
+        $clientColumns = $database->query('PRAGMA table_info(clients)')->fetchAll(PDO::FETCH_ASSOC);
+        $hasUserLink = false;
+        foreach ($clientColumns as $column) {
+            if ($column['name'] === 'utilisateur_id') {
+                $hasUserLink = true;
+                break;
+            }
+        }
+        if (!$hasUserLink) {
+            $database->exec(
+                'ALTER TABLE clients
+                 ADD COLUMN utilisateur_id INTEGER
+                 REFERENCES utilisateurs(id) ON DELETE RESTRICT'
+            );
+        }
+    }
+
+    $schema = file_get_contents($schemaPath);
+    if ($schema === false) {
+        throw new RuntimeException('Impossible de lire le schéma de la base de données.');
+    }
+    $database->exec($schema);
+
+    $clientColumns = $database->query('PRAGMA table_info(clients)')->fetchAll(PDO::FETCH_ASSOC);
+    $telephoneIsRequired = false;
+    foreach ($clientColumns as $column) {
+        if ($column['name'] === 'telephone' && (int) $column['notnull'] === 1) {
+            $telephoneIsRequired = true;
+            break;
+        }
+    }
+
+    $userDeleteAction = '';
+    $clientForeignKeys = $database->query('PRAGMA foreign_key_list(clients)')->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($clientForeignKeys as $foreignKey) {
+        if ($foreignKey['from'] === 'utilisateur_id' && $foreignKey['table'] === 'utilisateurs') {
+            $userDeleteAction = strtoupper($foreignKey['on_delete']);
+            break;
+        }
+    }
+
+    if ($telephoneIsRequired || $userDeleteAction !== 'RESTRICT') {
+        $database->exec('PRAGMA foreign_keys = OFF');
+
+        try {
+            $database->beginTransaction();
+            $database->exec('DROP TRIGGER IF EXISTS trg_utilisateur_cree_fiche_client');
+            $database->exec('DROP TRIGGER IF EXISTS trg_utilisateur_redevient_client');
+            $database->exec(
+                'CREATE TABLE clients_migration (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    nom TEXT NOT NULL,
+                    telephone TEXT,
+                    email TEXT,
+                    adresse TEXT,
+                    utilisateur_id INTEGER,
+                    date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE RESTRICT
+                )'
+            );
+            $database->exec(
+                'INSERT INTO clients_migration
+                    (id, nom, telephone, email, adresse, utilisateur_id, date_creation)
+                 SELECT id, nom, telephone, email, adresse, utilisateur_id, date_creation
+                 FROM clients'
+            );
+            $database->exec('DROP TABLE clients');
+            $database->exec('ALTER TABLE clients_migration RENAME TO clients');
+            $database->exec('CREATE INDEX idx_clients_nom ON clients(nom COLLATE NOCASE)');
+            $database->exec('CREATE UNIQUE INDEX idx_clients_utilisateur ON clients(utilisateur_id)');
+            $database->exec('CREATE INDEX idx_clients_email ON clients(email COLLATE NOCASE)');
+            $database->commit();
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        } finally {
+            $database->exec('PRAGMA foreign_keys = ON');
+        }
+    }
+
+    $orderColumns = $database->query('PRAGMA table_info(commandes)')->fetchAll(PDO::FETCH_ASSOC);
+    $clientColumnIsRequired = false;
+    foreach ($orderColumns as $column) {
+        if ($column['name'] === 'client_id' && (int) $column['notnull'] === 1) {
+            $clientColumnIsRequired = true;
+            break;
+        }
+    }
+
+    $clientDeleteAction = '';
+    $orderForeignKeys = $database->query('PRAGMA foreign_key_list(commandes)')->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($orderForeignKeys as $foreignKey) {
+        if ($foreignKey['from'] === 'client_id' && $foreignKey['table'] === 'clients') {
+            $clientDeleteAction = strtoupper($foreignKey['on_delete']);
+            break;
+        }
+    }
+
+    if ($clientColumnIsRequired || $clientDeleteAction !== 'SET NULL') {
+        $database->exec('PRAGMA foreign_keys = OFF');
+
+        try {
+            $database->beginTransaction();
+            $database->exec(
+                "CREATE TABLE commandes_migration (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    client_id INTEGER,
+                    date_commande TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    statut TEXT NOT NULL DEFAULT 'en_attente'
+                        CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
+                    FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
+                )"
+            );
+            $database->exec(
+                'INSERT INTO commandes_migration (id, client_id, date_commande, statut)
+                 SELECT id, client_id, date_commande, statut FROM commandes'
+            );
+            $database->exec('DROP TABLE commandes');
+            $database->exec('ALTER TABLE commandes_migration RENAME TO commandes');
+            $database->exec(
+                'CREATE INDEX IF NOT EXISTS idx_commandes_client_date
+                 ON commandes(client_id, date_commande DESC)'
+            );
+            $database->commit();
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        } finally {
+            $database->exec('PRAGMA foreign_keys = ON');
+        }
+    }
+
+    $database->exec($schema);
+
+    $foreignKeyViolation = $database->query('PRAGMA foreign_key_check')->fetch(PDO::FETCH_ASSOC);
+    if ($foreignKeyViolation !== false) {
+        throw new RuntimeException('La migration a révélé une référence invalide dans la base.');
+    }
+
+    $database->exec(
+        "INSERT INTO clients (nom, email, utilisateur_id)
+         SELECT u.nom, u.email, u.id
+         FROM utilisateurs u
+         WHERE u.role = 'utilisateur'
+           AND NOT EXISTS (
+               SELECT 1 FROM clients c WHERE c.utilisateur_id = u.id
+           )"
+    );
+}

@@ -4,10 +4,6 @@
     <p>Accédez à votre espace TaxiBrousse Manager.</p>
 </div>
 
-<?php if ($error !== ''): ?>
-    <div class="alert alert-danger" role="alert"><?= escape($error) ?></div>
-<?php endif; ?>
-
 <form method="post" action="/login" class="auth-form">
     <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
     <div class="mb-3">

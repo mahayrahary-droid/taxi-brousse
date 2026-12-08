@@ -2,12 +2,20 @@
     <div>
         <span class="eyebrow">Gestion de la clientèle</span>
         <h1>Clients</h1>
-        <p><?= (int) $totalClients ?> client<?= $totalClients === 1 ? '' : 's' ?> correspondant<?= $totalClients === 1 ? '' : 's' ?> aux critères.</p>
+        <?php if ($isUserClientView): ?>
+            <p>Consultez la fiche client associée à votre compte.</p>
+        <?php else: ?>
+            <p><?= (int) $totalClients ?> client<?= $totalClients === 1 ? '' : 's' ?> correspondant<?= $totalClients === 1 ? '' : 's' ?> aux critères.</p>
+        <?php endif; ?>
     </div>
+    <?php if ($canManageClients): ?>
+        <a class="btn btn-success" href="/clients/nouveau">Ajouter un client</a>
+    <?php endif; ?>
 </section>
 
 <section class="dashboard-section">
-    <form class="table-tools" method="get" action="/clients">
+    <?php if (!$isUserClientView): ?>
+    <form class="table-tools" method="get" action="/clients" data-loading data-loading-label="Recherche...">
         <div>
             <label class="visually-hidden" for="client-search">Rechercher un client</label>
             <input class="form-control" id="client-search" name="q" type="search" value="<?= escape($search) ?>" placeholder="Nom, e-mail ou téléphone">
@@ -27,6 +35,7 @@
             <a class="btn btn-outline-secondary" href="/clients">Effacer</a>
         <?php endif; ?>
     </form>
+    <?php endif; ?>
 
     <div class="table-responsive table-card">
         <table class="table align-middle mb-0">
@@ -45,6 +54,9 @@
                     <th scope="col" aria-sort="<?= $sort === 'date_creation' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' ?>">
                         <a href="<?= escape($sortLinks['date_creation']) ?>">Inscription</a>
                     </th>
+                    <?php if ($canManageClients || $isUserClientView): ?>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
+                    <?php endif; ?>
                 </tr>
             </thead>
             <tbody>
@@ -54,15 +66,24 @@
                             <a href="/clients/<?= (int) $item['id'] ?>"><?= escape($item['nom']) ?></a>
                         </td>
                         <td><?= escape($item['email'] ?? '') ?></td>
-                        <td><?= escape($item['telephone']) ?></td>
+                        <td><?= escape($item['telephone'] ?? 'À renseigner') ?></td>
                         <td><?= (int) $item['nombre_commandes'] ?></td>
                         <td><?= escape($item['date_creation']) ?></td>
+                        <?php if ($canManageClients || $isUserClientView): ?>
+                            <td>
+                                <a class="btn btn-sm btn-outline-secondary" href="/clients/<?= (int) $item['id'] ?>/modifier">Modifier</a>
+                            </td>
+                        <?php endif; ?>
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$clients): ?>
                     <tr>
-                        <td colspan="5" class="table-empty">
-                            <?= $totalClients === 0 ? 'Aucun client ne correspond à ces critères.' : 'Aucun client sur cette page.' ?>
+                        <td colspan="<?= $canManageClients || $isUserClientView ? 6 : 5 ?>" class="table-empty">
+                            <?php if ($isUserClientView): ?>
+                                Aucune fiche client n'est associée à votre compte. Contactez un gestionnaire.
+                            <?php else: ?>
+                                <?= $totalClients === 0 ? 'Aucun client ne correspond à ces critères.' : 'Aucun client sur cette page.' ?>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endif; ?>
