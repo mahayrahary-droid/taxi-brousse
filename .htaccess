@@ -1,0 +1,16 @@
+Options -Indexes
+DirectoryIndex public/index.php
+
+<FilesMatch "^(composer\.(json|lock)|README\.md|To do\.md|\.env)$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteRule ^(app|database|vendor|\.git)(/|$) - [F,L]
+
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ public/index.php [QSA,L]
+</IfModule>

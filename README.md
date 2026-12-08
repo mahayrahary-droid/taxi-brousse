@@ -17,4 +17,12 @@ php -S 127.0.0.1:8000 -t public
 
 Ouvrir ensuite <http://127.0.0.1:8000>. Le point d'entrée est `public/index.php`.
 
-La base SQLite est créée automatiquement dans `storage/taxi-brousse.sqlite` lors de la première connexion. Le fichier de base de données et les dépendances Composer installées ne sont pas suivis par Git.
+Le schéma SQLite se trouve dans `database/schema.sql`. La base locale `database/taxi_brousse.sqlite` est créée automatiquement et n'est pas suivie par Git.
+
+Pour servir le projet avec Apache depuis sa racine, activer `mod_rewrite` et autoriser les règles `.htaccess`. Le point d'entrée reste `public/index.php`.
+
+## Authentification
+
+L'inscription publique crée uniquement un compte utilisateur. Les visiteurs peuvent consulter les pages publiques sans compte. Les mots de passe sont stockés avec `password_hash()`.
+
+Le premier compte administrateur doit être ajouté manuellement à la base SQLite avec un mot de passe haché. Les accès administrateur et gestionnaire sont contrôlés par rôle ; la gestion des comptes sera ajoutée dans une étape ultérieure.

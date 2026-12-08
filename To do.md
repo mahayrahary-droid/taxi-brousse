@@ -12,12 +12,12 @@ Le projet est divisé entre deux développeurs.
 
 - [x] Initialiser et configurer Flight PHP.
 - [x] Configurer la connexion à SQLite.
-- [ ] Créer le système de connexion et d'inscription.
-- [ ] Mettre en place les rôles et permissions :
-  - Administrateur
-  - Gestionnaire
-  - Utilisateur
-  - Visiteur
+- [x] Créer le système de connexion et d'inscription.
+- [x] Mettre en place les rôles et permissions :
+  - [x] Administrateur
+  - [x] Gestionnaire
+  - [x] Utilisateur
+  - [x] Visiteur
 - [ ] Développer la gestion des utilisateurs.
 - [ ] Développer le tableau de bord administrateur.
 - [ ] Développer la gestion des paiements.

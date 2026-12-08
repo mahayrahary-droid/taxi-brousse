@@ -1,4 +1,4 @@
 /vendor/
-/storage/*.sqlite
-/storage/*.sqlite-*
+/database/*.sqlite
+/database/*.sqlite-*
 .env

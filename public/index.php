@@ -2,11 +2,21 @@
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
-$database = require dirname(__DIR__) . '/config/database.php';
+ini_set('session.use_strict_mode', '1');
+ini_set('session.use_only_cookies', '1');
+
+session_set_cookie_params([
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+]);
+session_start();
+
+$database = require dirname(__DIR__) . '/app/config/database.php';
 Flight::set('db', $database);
 
-Flight::route('/', function () {
-    echo 'TaxiBrousse Manager';
-});
+require dirname(__DIR__) . '/app/models/Utilisateur.php';
+require dirname(__DIR__) . '/app/controllers/auth_helpers.php';
+require dirname(__DIR__) . '/app/controllers/auth.php';
 
 Flight::start();
