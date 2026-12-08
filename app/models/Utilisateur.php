@@ -54,4 +54,22 @@ class Utilisateur
 
         return (bool) $statement->fetch();
     }
+
+    public static function countByRole(PDO $database): array
+    {
+        $counts = [
+            'administrateur' => 0,
+            'gestionnaire' => 0,
+            'utilisateur' => 0,
+        ];
+        $statement = $database->query(
+            'SELECT role, COUNT(*) AS total FROM utilisateurs GROUP BY role'
+        );
+
+        foreach ($statement as $row) {
+            $counts[$row['role']] = (int) $row['total'];
+        }
+
+        return $counts;
+    }
 }

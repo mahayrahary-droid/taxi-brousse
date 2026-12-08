@@ -17,6 +17,8 @@ php -S 127.0.0.1:8000 -t public
 
 Ouvrir ensuite <http://127.0.0.1:8000>. Le point d'entrée est `public/index.php`.
 
+Bootstrap 5.3.3 et les styles de l’application sont servis localement depuis `public/css/` ; l’interface ne dépend pas d’un CDN.
+
 Le schéma SQLite se trouve dans `database/schema.sql`. La base locale `database/taxi_brousse.sqlite` est créée automatiquement et n'est pas suivie par Git.
 
 Pour servir le projet avec Apache depuis sa racine, activer `mod_rewrite` et autoriser les règles `.htaccess`. Le point d'entrée reste `public/index.php`.

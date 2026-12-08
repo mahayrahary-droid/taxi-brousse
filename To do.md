@@ -82,14 +82,14 @@ Identité visuelle souhaitée :
 
 Éléments à développer :
 
-- [ ] Sidebar de navigation.
-- [ ] Barre supérieure.
-- [ ] Tableau de bord avec cartes statistiques.
+- [x] Sidebar de navigation.
+- [x] Barre supérieure.
+- [x] Tableau de bord avec cartes statistiques.
 - [ ] Tableaux avec recherche et filtres.
 - [ ] Formulaires d'ajout et de modification.
 - [ ] Fenêtres de confirmation.
 - [ ] Notifications de succès et d'erreur.
-- [ ] Interface adaptée aux téléphones.
+- [x] Interface adaptée aux téléphones.
 
 ## 4. Sécurité et règles métier
 

@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f493b">
+    <title><?= escape($pageTitle) ?> - TaxiBrousse Manager</title>
+    <link href="/css/bootstrap.min.css" rel="stylesheet">
+    <link href="/css/app.css" rel="stylesheet">
+</head>
+<body>
+    <?php if ($user): ?>
+        <div class="app-shell">
+            <aside class="sidebar" id="app-sidebar">
+                <a class="brand" href="/">
+                    <span class="brand-icon">TB</span>
+                    <span class="brand-name">TaxiBrousse<small>MANAGER</small></span>
+                </a>
+
+                <div class="sidebar-label">Menu</div>
+                <nav class="sidebar-nav" aria-label="Navigation principale">
+                    <a class="sidebar-link <?= parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) === '/' ? 'active' : '' ?>" href="/">
+                        <span class="nav-symbol" aria-hidden="true">A</span> Accueil
+                    </a>
+                    <a class="sidebar-link <?= parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) === '/dashboard' ? 'active' : '' ?>" href="/dashboard">
+                        <span class="nav-symbol" aria-hidden="true">T</span> Tableau de bord
+                    </a>
+                </nav>
+
+                <div class="sidebar-bottom">
+                    <div class="sidebar-user">
+                        <div class="user-avatar"><?= escape(strtoupper(substr($user['nom'], 0, 1))) ?></div>
+                        <div class="user-details">
+                            <strong><?= escape($user['nom']) ?></strong>
+                            <span><?= escape(ucfirst($user['role'])) ?></span>
+                        </div>
+                    </div>
+                    <form method="post" action="/logout">
+                        <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+                        <button class="sidebar-logout" type="submit">Se déconnecter</button>
+                    </form>
+                </div>
+            </aside>
+            <button class="sidebar-backdrop" type="button" aria-label="Fermer le menu" data-sidebar-close></button>
+
+            <div class="main-column">
+                <header class="topbar">
+                    <button class="menu-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="app-sidebar" data-sidebar-toggle>
+                        <span></span><span></span><span></span>
+                    </button>
+                    <div class="topbar-title"><?= escape($pageTitle) ?></div>
+                    <div class="topbar-meta">
+                        <span class="status-dot"></span>
+                        <span>Espace sécurisé</span>
+                    </div>
+                </header>
+                <main class="page-content">
+                    <?= $content ?>
+                </main>
+                <footer class="app-footer">TaxiBrousse Manager <span>·</span> Gestion coopérative</footer>
+            </div>
+        </div>
+    <?php else: ?>
+        <header class="public-header">
+            <a class="brand" href="/">
+                <span class="brand-icon">TB</span>
+                <span class="brand-name">TaxiBrousse<small>MANAGER</small></span>
+            </a>
+            <nav class="public-nav" aria-label="Navigation principale">
+                <a href="/login">Se connecter</a>
+                <a class="btn btn-orange" href="/register">Créer un compte</a>
+            </nav>
+        </header>
+        <main class="public-content"><?= $content ?></main>
+        <footer class="public-footer">TaxiBrousse Manager <span>·</span> Madagascar</footer>
+    <?php endif; ?>
+    <script src="/js/app.js"></script>
+</body>
+</html>

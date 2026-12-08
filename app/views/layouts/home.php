@@ -1,23 +1,27 @@
-<!doctype html>
-<html lang="fr">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>TaxiBrousse Manager</title>
-</head>
-<body>
-    <h1>TaxiBrousse Manager</h1>
+<section class="hero-panel">
+    <div class="hero-copy">
+        <span class="eyebrow">Coopérative taxi-brousse</span>
+        <h1>Voyager ensemble,<br><span>gérer simplement.</span></h1>
+        <p>Un espace clair pour les membres et l’équipe de gestion de la coopérative.</p>
 
-    <?php if ($user): ?>
-        <p>Connecté en tant que <?= escape($user['nom']) ?> (<?= escape($user['role']) ?>).</p>
-        <p><a href="/dashboard">Mon espace</a></p>
-        <form method="post" action="/logout">
-            <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-            <button type="submit">Se déconnecter</button>
-        </form>
-    <?php else: ?>
-        <p>Consultez les informations publiques ou connectez-vous à votre compte.</p>
-        <p><a href="/login">Se connecter</a> | <a href="/register">Créer un compte</a></p>
-    <?php endif; ?>
-</body>
-</html>
+        <?php if ($user): ?>
+            <a class="btn btn-orange btn-lg" href="/dashboard">Ouvrir mon espace</a>
+        <?php else: ?>
+            <div class="hero-actions">
+                <a class="btn btn-orange btn-lg" href="/register">Créer un compte</a>
+                <a class="btn btn-outline-light btn-lg" href="/login">Se connecter</a>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <div class="hero-side-card">
+        <span class="hero-card-label">TaxiBrousse Manager</span>
+        <div class="route-mark" aria-hidden="true">
+            <span class="route-dot"></span>
+            <span class="route-line"></span>
+            <span class="route-dot route-dot-end"></span>
+        </div>
+        <p class="mb-1">Une coopérative, un espace commun.</p>
+        <small>Administration et gestion au même endroit.</small>
+    </div>
+</section>

@@ -62,3 +62,17 @@ function escape(string $value): string
 {
     return htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
 }
+
+function renderPage(string $viewFile, string $pageTitle, string $layout = 'main', array $data = []): void
+{
+    $user = currentUser();
+    $csrfToken = csrfToken();
+    $error = $data['error'] ?? '';
+    $userCounts = $data['userCounts'] ?? [];
+
+    ob_start();
+    require dirname(__DIR__) . '/views/' . $viewFile;
+    $content = ob_get_clean();
+
+    require dirname(__DIR__) . '/views/layouts/' . $layout . '.php';
+}

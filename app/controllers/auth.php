@@ -1,25 +1,19 @@
 <?php
 
 Flight::route('GET /', function () {
-    $user = currentUser();
-    $csrfToken = $user ? csrfToken() : '';
-    require dirname(__DIR__) . '/views/layouts/home.php';
+    renderPage('layouts/home.php', 'Accueil');
 });
 
 Flight::route('GET /register', function () {
-    $error = '';
-    $csrfToken = csrfToken();
-    require dirname(__DIR__) . '/views/auth/register.php';
+    renderPage('auth/register.php', 'Créer un compte', 'auth');
 });
 
 Flight::route('POST /register', function () {
-    $error = '';
-    $csrfToken = csrfToken();
-
     if (!validCsrfToken()) {
         Flight::app()->response()->status(400);
-        $error = 'Le formulaire a expiré. Veuillez réessayer.';
-        require dirname(__DIR__) . '/views/auth/register.php';
+        renderPage('auth/register.php', 'Créer un compte', 'auth', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
         return;
     }
 
@@ -63,23 +57,19 @@ Flight::route('POST /register', function () {
         }
     }
 
-    require dirname(__DIR__) . '/views/auth/register.php';
+    renderPage('auth/register.php', 'Créer un compte', 'auth', ['error' => $error]);
 });
 
 Flight::route('GET /login', function () {
-    $error = '';
-    $csrfToken = csrfToken();
-    require dirname(__DIR__) . '/views/auth/login.php';
+    renderPage('auth/login.php', 'Connexion', 'auth');
 });
 
 Flight::route('POST /login', function () {
-    $error = '';
-    $csrfToken = csrfToken();
-
     if (!validCsrfToken()) {
         Flight::app()->response()->status(400);
-        $error = 'Le formulaire a expiré. Veuillez réessayer.';
-        require dirname(__DIR__) . '/views/auth/login.php';
+        renderPage('auth/login.php', 'Connexion', 'auth', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
         return;
     }
 
@@ -87,8 +77,9 @@ Flight::route('POST /login', function () {
     $password = $_POST['mot_de_passe'] ?? '';
 
     if (!is_string($email) || !is_string($password)) {
-        $error = 'Adresse e-mail ou mot de passe incorrect.';
-        require dirname(__DIR__) . '/views/auth/login.php';
+        renderPage('auth/login.php', 'Connexion', 'auth', [
+            'error' => 'Adresse e-mail ou mot de passe incorrect.',
+        ]);
         return;
     }
 
@@ -97,8 +88,9 @@ Flight::route('POST /login', function () {
     $user = Utilisateur::findByEmail($database, $email);
 
     if (!$user || !password_verify($password, $user['mot_de_passe'])) {
-        $error = 'Adresse e-mail ou mot de passe incorrect.';
-        require dirname(__DIR__) . '/views/auth/login.php';
+        renderPage('auth/login.php', 'Connexion', 'auth', [
+            'error' => 'Adresse e-mail ou mot de passe incorrect.',
+        ]);
         return;
     }
 
@@ -121,12 +113,20 @@ Flight::route('POST /logout', function () {
 
 Flight::route('GET /dashboard', function () {
     $user = requireLogin();
-    require dirname(__DIR__) . '/views/dashboard/index.php';
+    $userCounts = [];
+    if ($user['role'] === 'administrateur') {
+        $database = Flight::app()->get('db');
+        $userCounts = Utilisateur::countByRole($database);
+    }
+
+    renderPage('dashboard/index.php', 'Tableau de bord', 'main', [
+        'userCounts' => $userCounts,
+    ]);
 });
 
 Flight::route('GET /admin', function () {
     requireRole(['administrateur']);
-    echo 'Zone administrateur.';
+    Flight::redirect('/dashboard');
 });
 
 Flight::route('GET /gestion', function () {

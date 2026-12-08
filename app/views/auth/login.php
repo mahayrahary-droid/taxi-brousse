@@ -1,32 +1,24 @@
-<!doctype html>
-<html lang="fr">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Connexion - TaxiBrousse Manager</title>
-</head>
-<body>
-    <main>
-        <h1>Se connecter</h1>
+<div class="auth-heading">
+    <span class="eyebrow">Bon retour</span>
+    <h1>Connectez-vous</h1>
+    <p>Accédez à votre espace TaxiBrousse Manager.</p>
+</div>
 
-        <?php if ($error !== ''): ?>
-            <p role="alert"><?= escape($error) ?></p>
-        <?php endif; ?>
+<?php if ($error !== ''): ?>
+    <div class="alert alert-danger" role="alert"><?= escape($error) ?></div>
+<?php endif; ?>
 
-        <form method="post" action="/login">
-            <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-            <p>
-                <label for="email">Adresse e-mail</label>
-                <input id="email" name="email" type="email" required autocomplete="email">
-            </p>
-            <p>
-                <label for="mot_de_passe">Mot de passe</label>
-                <input id="mot_de_passe" name="mot_de_passe" type="password" required autocomplete="current-password">
-            </p>
-            <button type="submit">Se connecter</button>
-        </form>
+<form method="post" action="/login" class="auth-form">
+    <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+    <div class="mb-3">
+        <label class="form-label" for="email">Adresse e-mail</label>
+        <input class="form-control form-control-lg" id="email" name="email" type="email" required autocomplete="email" placeholder="nom@exemple.com">
+    </div>
+    <div class="mb-4">
+        <label class="form-label" for="mot_de_passe">Mot de passe</label>
+        <input class="form-control form-control-lg" id="mot_de_passe" name="mot_de_passe" type="password" required autocomplete="current-password" placeholder="Votre mot de passe">
+    </div>
+    <button class="btn btn-emerald btn-lg w-100" type="submit">Se connecter</button>
+</form>
 
-        <p><a href="/register">Créer un compte</a> | <a href="/">Accueil</a></p>
-    </main>
-</body>
-</html>
+<p class="auth-switch">Vous n’avez pas de compte ? <a href="/register">Créer un compte</a></p>
