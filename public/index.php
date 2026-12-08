@@ -16,7 +16,13 @@ $database = require dirname(__DIR__) . '/app/config/database.php';
 Flight::set('db', $database);
 
 require dirname(__DIR__) . '/app/models/Utilisateur.php';
+require dirname(__DIR__) . '/app/models/Client.php';
 require dirname(__DIR__) . '/app/controllers/auth_helpers.php';
 require dirname(__DIR__) . '/app/controllers/auth.php';
+require dirname(__DIR__) . '/app/controllers/clients.php';
+
+Flight::map('notFound', function () {
+    renderNotFoundPage();
+});
 
 Flight::start();

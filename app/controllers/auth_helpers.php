@@ -70,6 +70,19 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
     $error = $data['error'] ?? '';
     $userCounts = $data['userCounts'] ?? [];
     $latestUsers = $data['latestUsers'] ?? [];
+    $clients = $data['clients'] ?? [];
+    $client = $data['client'] ?? null;
+    $orders = $data['orders'] ?? [];
+    $search = $data['search'] ?? '';
+    $filter = $data['filter'] ?? '';
+    $sort = $data['sort'] ?? 'nom';
+    $direction = $data['direction'] ?? 'asc';
+    $sortLinks = $data['sortLinks'] ?? [];
+    $totalClients = $data['totalClients'] ?? 0;
+    $page = $data['page'] ?? 1;
+    $totalPages = $data['totalPages'] ?? 1;
+    $previousUrl = $data['previousUrl'] ?? null;
+    $nextUrl = $data['nextUrl'] ?? null;
     $successMessage = $_SESSION['flash_message'] ?? '';
     unset($_SESSION['flash_message']);
 
@@ -78,4 +91,10 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
     $content = ob_get_clean();
 
     require dirname(__DIR__) . '/views/layouts/' . $layout . '.php';
+}
+
+function renderNotFoundPage(): void
+{
+    http_response_code(404);
+    renderPage('errors/404.php', 'Page introuvable');
 }

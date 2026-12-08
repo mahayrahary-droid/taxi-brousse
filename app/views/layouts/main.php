@@ -1,4 +1,5 @@
 <!doctype html>
+<?php $currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: ''; ?>
 <html lang="fr">
 <head>
     <meta charset="utf-8">
@@ -19,11 +20,14 @@
 
                 <div class="sidebar-label">Menu</div>
                 <nav class="sidebar-nav" aria-label="Navigation principale">
-                    <a class="sidebar-link <?= parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) === '/' ? 'active' : '' ?>" href="/">
+                    <a class="sidebar-link <?= $currentPath === '/' ? 'active' : '' ?>" href="/">
                         <span class="nav-symbol" aria-hidden="true">A</span> Accueil
                     </a>
-                    <a class="sidebar-link <?= parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) === '/dashboard' ? 'active' : '' ?>" href="/dashboard">
+                    <a class="sidebar-link <?= $currentPath === '/dashboard' ? 'active' : '' ?>" href="/dashboard">
                         <span class="nav-symbol" aria-hidden="true">T</span> Tableau de bord
+                    </a>
+                    <a class="sidebar-link <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'active' : '' ?>" href="/clients">
+                        <span class="nav-symbol" aria-hidden="true">C</span> Clients
                     </a>
                 </nav>
 
