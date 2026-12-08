@@ -30,6 +30,23 @@ document.querySelectorAll('form[data-confirm]').forEach((form) => {
     });
 });
 
+document.querySelectorAll('form[data-loading]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        if (event.defaultPrevented) {
+            return;
+        }
+
+        const submitButton = form.querySelector('button[type="submit"]');
+        if (!submitButton) {
+            return;
+        }
+
+        submitButton.disabled = true;
+        submitButton.textContent = form.dataset.loadingLabel || 'Chargement...';
+        form.setAttribute('aria-busy', 'true');
+    });
+});
+
 const userTable = document.querySelector('[data-user-table]');
 const userSearch = document.querySelector('[data-table-search]');
 const userRoleFilter = document.querySelector('[data-table-role-filter]');
