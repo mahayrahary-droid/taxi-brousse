@@ -25,6 +25,16 @@ class Utilisateur
         return $user ?: null;
     }
 
+    public static function emailExists(PDO $database, string $email): bool
+    {
+        $statement = $database->prepare(
+            'SELECT id FROM utilisateurs WHERE email = :email LIMIT 1'
+        );
+        $statement->execute(['email' => $email]);
+
+        return (bool) $statement->fetch();
+    }
+
     public static function emailInUse(PDO $database, string $email, int $userId): bool
     {
         $statement = $database->prepare(
@@ -138,5 +148,27 @@ class Utilisateur
         );
 
         return $statement->fetchAll();
+    }
+
+    public static function managers(PDO $database): array
+    {
+        $statement = $database->prepare(
+            'SELECT nom, email, date_creation
+             FROM utilisateurs
+             WHERE role = :role
+             ORDER BY nom COLLATE NOCASE'
+        );
+        $statement->execute(['role' => 'gestionnaire']);
+
+        return $statement->fetchAll();
+    }
+
+    public static function createManager(
+        PDO $database,
+        string $name,
+        string $email,
+        string $password
+    ): int {
+        return self::create($database, $name, $email, $password, 'gestionnaire');
     }
 }

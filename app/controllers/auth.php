@@ -211,6 +211,70 @@ Flight::route('POST /profile', function () {
     ]);
 });
 
+Flight::route('GET /admin/gestionnaires', function () {
+    requireRole(['administrateur']);
+    $database = Flight::app()->get('db');
+
+    renderPage('admin/managers.php', 'Gestion des gestionnaires', 'main', [
+        'managers' => Utilisateur::managers($database),
+    ]);
+});
+
+Flight::route('POST /admin/gestionnaires', function () {
+    requireRole(['administrateur']);
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('admin/managers.php', 'Gestion des gestionnaires', 'main', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+            'managers' => Utilisateur::managers(Flight::app()->get('db')),
+        ]);
+        return;
+    }
+
+    $name = $_POST['nom'] ?? '';
+    $email = $_POST['email'] ?? '';
+    $password = $_POST['mot_de_passe'] ?? '';
+    $passwordConfirmation = $_POST['confirmation'] ?? '';
+
+    if (
+        !is_string($name)
+        || !is_string($email)
+        || !is_string($password)
+        || !is_string($passwordConfirmation)
+    ) {
+        $error = 'Veuillez vérifier les informations saisies.';
+    } elseif (trim($name) === '' || strlen(trim($name)) > 100) {
+        $error = 'Le nom est obligatoire et ne peut pas dépasser 100 caractères.';
+    } elseif (!filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        $error = 'Veuillez saisir une adresse e-mail valide.';
+    } elseif (strlen($password) < 8) {
+        $error = 'Le mot de passe doit contenir au moins 8 caractères.';
+    } elseif ($password !== $passwordConfirmation) {
+        $error = 'Les mots de passe ne correspondent pas.';
+    } else {
+        $database = Flight::app()->get('db');
+        $email = trim($email);
+
+        if (Utilisateur::emailExists($database, $email)) {
+            $error = 'Cette adresse e-mail est déjà utilisée.';
+        } else {
+            Utilisateur::createManager($database, trim($name), $email, $password);
+            $_SESSION['flash_message'] = 'Le compte gestionnaire a été créé.';
+            Flight::redirect('/admin/gestionnaires');
+            return;
+        }
+    }
+
+    Flight::app()->response()->status(422);
+    renderPage('admin/managers.php', 'Gestion des gestionnaires', 'main', [
+        'error' => $error,
+        'managers' => Utilisateur::managers(Flight::app()->get('db')),
+        'name' => is_string($name) ? $name : '',
+        'email' => is_string($email) ? $email : '',
+    ]);
+});
+
 Flight::route('GET /dashboard', function () {
     $user = requireLogin();
     $userCounts = [];
