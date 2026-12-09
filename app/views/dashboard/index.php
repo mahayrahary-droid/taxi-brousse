@@ -3,9 +3,7 @@
         <span class="eyebrow">Votre espace</span>
         <h1>Bonjour, <?= escape($user['nom']) ?></h1>
         <p>
-            <?php if ($user['role'] === 'utilisateur'): ?>
-                Bienvenue dans votre espace personnel.
-            <?php elseif ($user['role'] === 'gestionnaire'): ?>
+            <?php if ($user['role'] === 'gestionnaire'): ?>
                 Voici le suivi de la coopérative.
             <?php else: ?>
                 Voici la vue globale de la coopérative.

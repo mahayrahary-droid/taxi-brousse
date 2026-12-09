@@ -45,18 +45,20 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 - [x] Permettre à l'administrateur de rechercher, créer et modifier les comptes utilisateurs ordinaires.
 - [x] Exclure la réinitialisation du mot de passe du périmètre actuel.
 - [x] Documenter l'inscription publique, la création des gestionnaires et la création du premier administrateur.
-- [x] **Sécurité / intégration :** chaque compte `utilisateur` reçoit une fiche client unique ; il ne peut modifier que sa fiche. Son nom et son e-mail sont synchronisés vers cette fiche lors des modifications du compte. Les gestionnaires et administrateurs peuvent gérer les fiches, sans avoir eux-mêmes besoin d'une fiche.
+- [x] **Sécurité / intégration :** chaque compte `utilisateur` reçoit une fiche client unique liée au compte. Le nom et l'e-mail modifiés depuis le profil personnel sont synchronisés vers cette fiche. Le profil personnel (`/profile`) est distinct de la gestion des fiches clients (`/clients`), réservée aux gestionnaires et administrateurs ; un utilisateur n'accède pas à cette gestion, même pour sa fiche liée.
 
 Inscription publique : elle crée uniquement un compte `utilisateur`. Le rôle est imposé côté serveur et ne peut pas être choisi dans le formulaire. L'administrateur peut créer des comptes gestionnaires et utilisateurs; les rôles sont fixés par le type d'opération et ne sont pas librement modifiables ensuite. Le seeder sert au développement local pour créer le premier administrateur; aucune procédure automatique de création en production n'est prévue.
 
 | Écran ou action | Visiteur | Utilisateur | Gestionnaire | Administrateur |
 |---|---|---|---|---|
 | Consulter l'accueil, se connecter ou s'inscrire | Oui | Oui | Oui | Oui |
+| Consulter et modifier son profil personnel | Non | Oui | Oui | Oui |
+| Après connexion | — | Accueil `/` (provisoire) | Tableau de bord | Tableau de bord |
 | Consulter le catalogue et les trajets publiés | Oui | Oui | Oui | Oui |
 | Gérer les catégories, services, véhicules, sièges et trajets | Non | Non | Oui | Oui |
-| Consulter les fiches clients | Non | Sa fiche uniquement | Toutes | Toutes |
+| Consulter les fiches clients | Non | Non | Toutes | Toutes |
 | Créer une fiche client | Non | Non | Oui | Oui |
-| Modifier une fiche client | Non | Sa fiche uniquement | Toutes | Toutes |
+| Modifier une fiche client | Non | Non | Toutes | Toutes |
 | Désactiver ou supprimer une fiche client | Non | Non | Oui, selon les règles de conservation | Oui, selon les règles de conservation |
 | Créer une réservation | Non | Pour soi-même | Pour un client | Pour un client |
 | Consulter une réservation | Non | Les siennes | Toutes | Toutes |
@@ -65,7 +67,9 @@ Inscription publique : elle crée uniquement un compte `utilisateur`. Le rôle e
 | Consulter ou imprimer un billet | Non | Ses billets | Tous | Tous |
 | Gérer les comptes utilisateurs et gestionnaires | Non | Non | Non | Oui |
 | Modifier librement le rôle d'un compte existant | Non | Non | Non | Non |
-| Consulter le tableau de bord | Non | Résumé personnel | Vue opérationnelle | Vue globale |
+| Consulter le tableau de bord | Non | Non | Vue opérationnelle | Vue globale |
+
+En attendant la création de la page de recherche `/trajets`, un compte `utilisateur` est redirigé vers l'accueil `/` après connexion. Il n'a pas de tableau de bord et ne peut pas accéder à `/dashboard`.
 
 ### Navigation et gestion des clients — mahayrahary-droid
 
