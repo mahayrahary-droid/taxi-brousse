@@ -20,26 +20,30 @@
 
                 <div class="sidebar-label">Menu</div>
                 <nav class="sidebar-nav" aria-label="Navigation principale">
-                    <a class="sidebar-link <?= $currentPath === '/' ? 'active' : '' ?>" href="/">
+                    <a class="sidebar-link <?= $currentPath === '/' ? 'active' : '' ?>" href="/" <?= $currentPath === '/' ? 'aria-current="page"' : '' ?>>
                         <span class="nav-symbol" aria-hidden="true">A</span> Accueil
                     </a>
-                    <a class="sidebar-link <?= $currentPath === '/dashboard' ? 'active' : '' ?>" href="/dashboard">
-                        <span class="nav-symbol" aria-hidden="true">T</span> Tableau de bord
-                    </a>
-                    <a class="sidebar-link <?= $currentPath === '/profile' ? 'active' : '' ?>" href="/profile">
+                    <?php if (in_array($user['role'], ['administrateur', 'gestionnaire'], true)): ?>
+                        <a class="sidebar-link <?= $currentPath === '/dashboard' ? 'active' : '' ?>" href="/dashboard" <?= $currentPath === '/dashboard' ? 'aria-current="page"' : '' ?>>
+                            <span class="nav-symbol" aria-hidden="true">T</span> Tableau de bord
+                        </a>
+                    <?php endif; ?>
+                    <a class="sidebar-link <?= $currentPath === '/profile' ? 'active' : '' ?>" href="/profile" <?= $currentPath === '/profile' ? 'aria-current="page"' : '' ?>>
                         <span class="nav-symbol" aria-hidden="true">P</span> Mon profil
                     </a>
                     <?php if ($user['role'] === 'administrateur'): ?>
-                        <a class="sidebar-link <?= $currentPath === '/admin/gestionnaires' ? 'active' : '' ?>" href="/admin/gestionnaires">
+                        <a class="sidebar-link <?= $currentPath === '/admin/gestionnaires' ? 'active' : '' ?>" href="/admin/gestionnaires" <?= $currentPath === '/admin/gestionnaires' ? 'aria-current="page"' : '' ?>>
                             <span class="nav-symbol" aria-hidden="true">G</span> Gestionnaires
                         </a>
-                        <a class="sidebar-link <?= $currentPath === '/admin/utilisateurs' || str_starts_with($currentPath, '/admin/utilisateurs/') ? 'active' : '' ?>" href="/admin/utilisateurs">
+                        <a class="sidebar-link <?= $currentPath === '/admin/utilisateurs' || str_starts_with($currentPath, '/admin/utilisateurs/') ? 'active' : '' ?>" href="/admin/utilisateurs" <?= $currentPath === '/admin/utilisateurs' || str_starts_with($currentPath, '/admin/utilisateurs/') ? 'aria-current="page"' : '' ?>>
                             <span class="nav-symbol" aria-hidden="true">U</span> Utilisateurs
                         </a>
                     <?php endif; ?>
-                    <a class="sidebar-link <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'active' : '' ?>" href="/clients">
-                        <span class="nav-symbol" aria-hidden="true">C</span> Clients
-                    </a>
+                    <?php if (in_array($user['role'], ['administrateur', 'gestionnaire'], true)): ?>
+                        <a class="sidebar-link <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'active' : '' ?>" href="/clients" <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'aria-current="page"' : '' ?>>
+                            <span class="nav-symbol" aria-hidden="true">C</span> Clients
+                        </a>
+                    <?php endif; ?>
                 </nav>
 
                 <div class="sidebar-bottom">
@@ -85,8 +89,8 @@
                 <span class="brand-name">TaxiBrousse<small>MANAGER</small></span>
             </a>
             <nav class="public-nav" aria-label="Navigation principale">
-                <a href="/login">Se connecter</a>
-                <a class="btn btn-orange" href="/register">Créer un compte</a>
+                <a href="/login" <?= $currentPath === '/login' ? 'aria-current="page"' : '' ?>>Se connecter</a>
+                <a class="btn btn-orange" href="/register" <?= $currentPath === '/register' ? 'aria-current="page"' : '' ?>>Créer un compte</a>
             </nav>
         </header>
         <main class="public-content">
