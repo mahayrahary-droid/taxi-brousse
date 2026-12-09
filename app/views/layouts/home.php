@@ -5,7 +5,9 @@
         <p>Un espace clair pour les membres et l’équipe de gestion de la coopérative.</p>
 
         <?php if ($user): ?>
-            <a class="btn btn-orange btn-lg" href="/dashboard">Ouvrir mon espace</a>
+            <?php if (in_array($user['role'], ['administrateur', 'gestionnaire'], true)): ?>
+                <a class="btn btn-orange btn-lg" href="/dashboard">Ouvrir mon espace</a>
+            <?php endif; ?>
         <?php else: ?>
             <div class="hero-actions">
                 <a class="btn btn-orange btn-lg" href="/register">Créer un compte</a>

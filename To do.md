@@ -39,23 +39,33 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 - [x] Inscription, connexion et déconnexion.
 - [x] Stockage des mots de passe avec `password_hash()` et vérification avec `password_verify()`.
 - [x] Prévoir les quatre rôles : visiteur, utilisateur, gestionnaire et administrateur.
-- [ ] Définir les droits précis des autres modules dans le tableau ci-dessous et les vérifier côté serveur.
+- [x] Définir avec le binôme les droits des modules dans le tableau ci-dessous.
+- [ ] Appliquer et tester les contrôles de permission côté serveur lorsque les routes des futurs modules existeront.
 - [x] Permettre à l'administrateur de consulter et créer des comptes gestionnaires.
 - [x] Permettre à l'administrateur de rechercher, créer et modifier les comptes utilisateurs ordinaires.
-- [ ] Ajouter la réinitialisation du mot de passe si elle entre dans le périmètre retenu.
-- [ ] Documenter les limites ou choix d'inscription publique et de création du premier compte administrateur.
+- [x] Exclure la réinitialisation du mot de passe du périmètre actuel.
+- [x] Documenter l'inscription publique, la création des gestionnaires et la création du premier administrateur.
 - [x] **Sécurité / intégration :** chaque compte `utilisateur` reçoit une fiche client unique ; il ne peut modifier que sa fiche. Son nom et son e-mail sont synchronisés vers cette fiche lors des modifications du compte. Les gestionnaires et administrateurs peuvent gérer les fiches, sans avoir eux-mêmes besoin d'une fiche.
+
+Inscription publique : elle crée uniquement un compte `utilisateur`. Le rôle est imposé côté serveur et ne peut pas être choisi dans le formulaire. L'administrateur peut créer des comptes gestionnaires et utilisateurs; les rôles sont fixés par le type d'opération et ne sont pas librement modifiables ensuite. Le seeder sert au développement local pour créer le premier administrateur; aucune procédure automatique de création en production n'est prévue.
 
 | Écran ou action | Visiteur | Utilisateur | Gestionnaire | Administrateur |
 |---|---|---|---|---|
-| Consulter l'accueil et se connecter/s'inscrire | Oui | Oui | Oui | Oui |
-| Consulter les clients | Non | Sa fiche associée uniquement | Oui | Oui |
-| Consulter les services et commandes | À définir | À définir | À définir | À définir |
-| Créer/modifier une commande | Non | À définir | À définir | À définir |
-| Créer/modifier/supprimer les clients | Non | Non | Oui | Oui |
-| Gérer les services | Non | À définir | À définir | À définir |
-| Gérer les comptes et les rôles | Non | Non | À définir | À définir |
-| Consulter le tableau de bord | Non | À définir | À définir | À définir |
+| Consulter l'accueil, se connecter ou s'inscrire | Oui | Oui | Oui | Oui |
+| Consulter le catalogue et les trajets publiés | Oui | Oui | Oui | Oui |
+| Gérer les catégories, services, véhicules, sièges et trajets | Non | Non | Oui | Oui |
+| Consulter les fiches clients | Non | Sa fiche uniquement | Toutes | Toutes |
+| Créer une fiche client | Non | Non | Oui | Oui |
+| Modifier une fiche client | Non | Sa fiche uniquement | Toutes | Toutes |
+| Désactiver ou supprimer une fiche client | Non | Non | Oui, selon les règles de conservation | Oui, selon les règles de conservation |
+| Créer une réservation | Non | Pour soi-même | Pour un client | Pour un client |
+| Consulter une réservation | Non | Les siennes | Toutes | Toutes |
+| Modifier une réservation confirmée | Non | Non | Annuler et recréer | Annuler et recréer |
+| Annuler une réservation | Non | Non | Oui | Oui |
+| Consulter ou imprimer un billet | Non | Ses billets | Tous | Tous |
+| Gérer les comptes utilisateurs et gestionnaires | Non | Non | Non | Oui |
+| Modifier librement le rôle d'un compte existant | Non | Non | Non | Non |
+| Consulter le tableau de bord | Non | Résumé personnel | Vue opérationnelle | Vue globale |
 
 ### Navigation et gestion des clients — mahayrahary-droid
 
@@ -79,12 +89,14 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 
 ### Tableau de bord et profil — Mikoja ; interface — ensemble
 
-- [ ] Choisir des indicateurs utiles au suivi des clients, services et commandes.
-- [ ] Ajouter un graphique adapté aux données retenues et expliquer ce choix.
+- [x] Afficher le nombre réel de clients enregistrés, calculé depuis la table `clients`.
+- [ ] Ajouter les indicateurs validés de trajets, réservations, billets, places disponibles et véhicules actifs après la création des tables et règles métier correspondantes.
+- [ ] Définir la règle d'encaissement avec le binôme, puis afficher les recettes du jour, du mois et d'une période choisie depuis les paiements réellement encaissés.
+- [ ] Ajouter le graphique validé du nombre de réservations par jour sur les sept derniers jours, après la création du module de réservation.
 - [x] Permettre à l'utilisateur de modifier son profil et son mot de passe.
 - [x] Demander une vérification supplémentaire pour les changements sensibles.
-- [ ] Finaliser le menu, les écrans et les états visuels (chargement, vide, erreur, succès).
-- [ ] Vérifier l'accessibilité des contrastes, textes et zones tactiles à partir de sources citées.
+- [x] Conserver un menu adapté aux rôles et les états visuels de chargement, vide, erreur et succès sur les écrans traités.
+- [x] Vérifier l'accessibilité des contrastes, textes et zones tactiles du tableau de bord provisoire, du profil et de la navigation partagée.
 
 ## Niveau 3 — Avancé (si le temps le permet)
 
@@ -113,9 +125,9 @@ Répondre à **chaque piste en 3 à 5 lignes** dans une note de recherche. Citer
 - [ ] **Mikoja :** authentification (mots de passe, session ou jeton) et autorisation. Sources : [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [documentation PHP sur les sessions](https://www.php.net/manual/fr/book.session.php), [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
 - [ ] **mahayrahary-droid :** routes, pages introuvables, pagination, tri, filtres, problème N+1 et identifiant inexistant. Sources : [documentation Flight PHP](https://docs.flightphp.com/), [SQLite — SELECT et LIMIT](https://www.sqlite.org/lang_select.html), [MDN — codes de statut HTTP](https://developer.mozilla.org/fr/docs/Web/HTTP/Status).
 - [ ] **mahayrahary-droid :** validation des formulaires, double envoi, suppression et données liées. Sources : [MDN — validation des formulaires](https://developer.mozilla.org/fr/docs/Learn_web_development/Extensions/Forms/Form_validation), [SQLite — contraintes](https://www.sqlite.org/lang_createtable.html).
-- [ ] **Mikoja :** indicateurs et graphiques du tableau de bord. Source : [Datawrapper Academy](https://academy.datawrapper.de/).
+- [ ] **Mikoja :** rechercher et justifier un graphique adapté aux réservations par jour. Source consultée : [Datawrapper Docs — bar chart](https://www.datawrapper.de/docs/how-to-create-a-bar-chart). Note initiale et date de consultation dans le README ; choix final à confirmer lors de l'implémentation.
 - [ ] **Ensemble :** persona, parcours utilisateur, menu, tri par cartes, charte graphique, grille et typographie. Sources : [Nielsen Norman Group](https://www.nngroup.com/articles/), [Material Design — Layout](https://m3.material.io/foundations/layout/understanding-layout/overview).
-- [ ] **Ensemble :** accessibilité, contraste et taille des zones tactiles, avec recommandations chiffrées sourcées. Sources : [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [WAI — Understanding WCAG](https://www.w3.org/WAI/WCAG22/Understanding/).
+- [x] **Ensemble :** accessibilité, contraste et taille des zones tactiles du tableau de bord provisoire, du profil et de la navigation partagée, avec recommandations sourcées. L'accessibilité du futur graphique reste à vérifier. Sources : [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [WAI — Understanding WCAG](https://www.w3.org/WAI/WCAG22/Understanding/). Note et date de consultation dans le README.
 - [ ] **Ensemble :** design system, états des composants, outils de maquette et tests avec peu d'utilisateurs. Sources : [Material Design](https://m3.material.io/), [Nielsen Norman Group — Usability Testing](https://www.nngroup.com/articles/usability-testing-101/).
 - [ ] **Ensemble :** indiquer les sources effectivement consultées, la date de consultation et les questions qui restent ouvertes.
 

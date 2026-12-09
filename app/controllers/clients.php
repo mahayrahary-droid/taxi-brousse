@@ -52,7 +52,7 @@ function renderClientForm(
 }
 
 Flight::route('GET /clients', function () {
-    $user = requireRole(['administrateur', 'gestionnaire', 'utilisateur']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
 
     $search = $_GET['q'] ?? '';
     $search = is_string($search) ? trim($search) : '';
@@ -162,7 +162,7 @@ Flight::route('POST /clients', function () {
 });
 
 Flight::route('GET /clients/@id/modifier', function ($id) {
-    $user = requireRole(['administrateur', 'gestionnaire', 'utilisateur']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
 
     $clientId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $database = Flight::app()->get('db');
@@ -191,7 +191,7 @@ Flight::route('GET /clients/@id/modifier', function ($id) {
 });
 
 Flight::route('POST /clients/@id/modifier', function ($id) {
-    $user = requireRole(['administrateur', 'gestionnaire', 'utilisateur']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
 
     $clientId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $database = Flight::app()->get('db');
@@ -299,7 +299,7 @@ Flight::route('POST /clients/@id/supprimer', function ($id) {
 });
 
 Flight::route('GET /clients/@id', function ($id) {
-    $user = requireRole(['administrateur', 'gestionnaire', 'utilisateur']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
 
     $clientId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($clientId === false) {

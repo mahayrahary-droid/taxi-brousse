@@ -7,7 +7,7 @@
 </section>
 
 <section class="dashboard-section">
-    <form method="post" action="/profile" class="auth-form">
+    <form method="post" action="/profile" class="auth-form" data-loading data-loading-label="Enregistrement...">
         <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
 
         <div class="mb-3">

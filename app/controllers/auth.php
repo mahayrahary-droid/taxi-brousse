@@ -98,7 +98,7 @@ Flight::route('POST /login', function () {
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['flash_message'] = 'Connexion réussie.';
-    Flight::redirect('/dashboard');
+    Flight::redirect($user['role'] === 'utilisateur' ? '/' : '/dashboard');
 });
 
 Flight::route('POST /logout', function () {
@@ -463,18 +463,26 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
 });
 
 Flight::route('GET /dashboard', function () {
-    $user = requireLogin();
-    $userCounts = [];
-    if ($user['role'] === 'administrateur') {
-        $database = Flight::app()->get('db');
-        $userCounts = Utilisateur::countByRole($database);
-        $latestUsers = Utilisateur::latestUsers($database);
-    } else {
-        $latestUsers = [];
+    $user = requireRole(['administrateur', 'gestionnaire']);
+    $database = Flight::app()->get('db');
+
+    try {
+        $clientCount = Dashboard::clientCount($database);
+        $latestUsers = $user['role'] === 'administrateur'
+            ? Utilisateur::latestUsers($database)
+            : [];
+    } catch (PDOException $exception) {
+        error_log('Dashboard loading failed: ' . $exception->getMessage());
+        http_response_code(500);
+        Flight::app()->response()->status(500);
+        renderPage('dashboard/index.php', 'Tableau de bord', 'main', [
+            'dashboardError' => 'Le tableau de bord est temporairement indisponible. Réessayez plus tard.',
+        ]);
+        return;
     }
 
     renderPage('dashboard/index.php', 'Tableau de bord', 'main', [
-        'userCounts' => $userCounts,
+        'clientCount' => $clientCount,
         'latestUsers' => $latestUsers,
     ]);
 });
