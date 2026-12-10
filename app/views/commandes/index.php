@@ -24,6 +24,15 @@
             </select>
         </div>
         <div>
+            <label class="visually-hidden" for="order-payment">Paiement</label>
+            <select class="form-select" id="order-payment" name="paiement">
+                <option value="">Tous les paiements</option>
+                <option value="payee" <?= $paymentFilter === 'payee' ? 'selected' : '' ?>>Payées</option>
+                <option value="impayee" <?= $paymentFilter === 'impayee' ? 'selected' : '' ?>>Impayées</option>
+                <option value="en_retard" <?= $paymentFilter === 'en_retard' ? 'selected' : '' ?>>Impayées en retard</option>
+            </select>
+        </div>
+        <div>
             <label class="visually-hidden" for="order-date-from">À partir du</label>
             <input class="form-control" id="order-date-from" name="du" type="date" value="<?= escape($dateFrom) ?>" aria-label="Date de début">
         </div>
@@ -34,7 +43,7 @@
         <input type="hidden" name="tri" value="<?= escape($sort) ?>">
         <input type="hidden" name="ordre" value="<?= escape($direction) ?>">
         <button class="btn btn-success" type="submit">Filtrer</button>
-        <?php if ($search !== '' || $filter !== '' || $dateFrom !== '' || $dateTo !== ''): ?>
+        <?php if ($search !== '' || $filter !== '' || $paymentFilter !== '' || $dateFrom !== '' || $dateTo !== ''): ?>
             <a class="btn btn-outline-secondary" href="/commandes">Effacer</a>
         <?php endif; ?>
     </form>
@@ -54,8 +63,10 @@
                         <?php endif; ?>
                         <th scope="col" aria-sort="<?= $sort === 'date_commande' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' ?>"><a href="<?= escape($sortLinks['date_commande']) ?>">Date</a></th>
                         <th scope="col" aria-sort="<?= $sort === 'statut' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' ?>"><a href="<?= escape($sortLinks['statut']) ?>">Statut</a></th>
+                        <th scope="col">Paiement</th>
                         <th scope="col">Lignes</th>
                         <th scope="col" aria-sort="<?= $sort === 'total' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' ?>"><a href="<?= escape($sortLinks['total']) ?>">Total</a></th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -65,8 +76,17 @@
                             <?php if ($canManageOrders): ?><td><?= escape($item['client_nom'] ?? 'Client supprimé') ?></td><?php endif; ?>
                             <td><?= escape($item['date_commande']) ?></td>
                             <td><?= escape($orderStatuses[$item['statut']] ?? $item['statut']) ?></td>
+                            <?php
+                                $itemPaid = $item['paiement_id'] !== null;
+                                $itemLate = !$itemPaid
+                                    && $item['statut'] !== 'annulee'
+                                    && $item['date_limite_paiement'] !== null
+                                    && $item['date_limite_paiement'] < DateMetier::nowForDatabase();
+                            ?>
+                            <td><?= $itemPaid ? 'Payée' : ($itemLate ? 'En retard' : 'Impayée') ?></td>
                             <td><?= (int) $item['nombre_lignes'] ?></td>
                             <td><?= number_format((int) $item['total'], 0, ',', ' ') ?> Ar</td>
+                            <td><a class="btn btn-sm btn-outline-secondary" href="/commandes/<?= (int) $item['id'] ?>">Voir</a></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

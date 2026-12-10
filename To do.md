@@ -63,9 +63,11 @@ Inscription publique : elle crée uniquement un compte `utilisateur`. Le rôle e
 | Désactiver ou supprimer une fiche client | Non | Non | Oui, selon les règles de conservation | Oui, selon les règles de conservation |
 | Créer une réservation | Non | Pour soi-même | Pour un client | Pour un client |
 | Consulter une réservation | Non | Les siennes | Toutes | Toutes |
-| Modifier une réservation confirmée | Non | Non | Annuler et recréer | Annuler et recréer |
-| Annuler une réservation | Non | Non | Oui | Oui |
-| Consulter ou imprimer un billet | Non | Ses billets | Tous | Tous |
+| Modifier une ancienne réservation en attente | Non | Les siennes | Toutes | Toutes |
+| Annuler une réservation impayée | Non | Non | Oui | Non |
+| Annuler une réservation payée | Non | Non | Non | Non |
+| Enregistrer un paiement intégral reçu en espèces | Non | Non | Oui | Oui |
+| Consulter ou imprimer un reçu | Non | Les siens | Tous | Tous |
 | Gérer les comptes utilisateurs et gestionnaires | Non | Non | Non | Oui |
 | Modifier librement le rôle d'un compte existant | Non | Non | Non | Non |
 | Consulter le tableau de bord | Non | Non | Vue opérationnelle | Vue globale |
@@ -102,11 +104,18 @@ Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pi
 - [x] Créer une réservation avec sélection de sièges pour un ou plusieurs départs.
 - [x] Copier le prix du voyage dans `lignes_commande.prix_unitaire` à la réservation.
 - [x] Calculer le total comme la somme de `quantite × prix_unitaire`; conserver le prix historique même si le tarif du voyage change.
-- [x] Utiliser les statuts `en_attente`, `confirmee` et `annulee`; proposer les actions de confirmation et d'annulation aux gestionnaires et administrateurs.
+- [x] Conserver les statuts historiques `en_attente`, `confirmee` et `annulee`; confirmer automatiquement les nouvelles réservations et appliquer les permissions d'annulation validées.
 - [x] Créer les listes et détails de réservation avec recherche, tri, pagination et filtres.
 - [x] Appliquer les permissions côté serveur : un utilisateur ordinaire ne peut consulter et modifier que ses propres réservations.
 - [x] Une réservation en attente bloque immédiatement ses sièges; l'annulation les libère; une réservation confirmée ne peut pas être modifiée.
 - [x] Empêcher toute double attribution d'un siège actif pour un même départ, y compris si deux réservations concurrentes ciblent ce siège.
+- [x] Confirmer automatiquement les nouvelles réservations et calculer leur échéance à 48 heures ou au départ le plus proche.
+- [x] Ajouter les paiements en espèces intégralement reçus, uniques par commande, avec agent, date et reçu imprimable.
+- [x] Signaler les paiements en retard sans annuler automatiquement ni libérer les sièges.
+- [x] Réserver l'annulation des commandes impayées au gestionnaire et interdire celle des commandes payées.
+- [x] Préserver les commandes historiques sans paiement artificiel ni échéance inventée.
+- [x] Interdire les tarifs nuls ou négatifs dans la validation serveur et dans SQLite.
+- [x] Tester la migration répétée, les paiements en double, le montant intégral, le tarif historique, les échéances, les annulations et les opérations concurrentes sur SQLite.
 
 ### Fonctions transversales du niveau 2 — mahayrahary-droid et Mikoja
 
@@ -147,7 +156,7 @@ Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pi
 - [x] **mahayrahary-droid (ETU 4128) :** ajouter le seeder `database/seed.php`; **ensemble :** vérifier les données de démonstration sans données personnelles réelles.
 - [ ] **Ensemble :** vérifier les contraintes d'intégrité et le comportement lorsqu'une donnée liée est supprimée.
 
-**Schéma actuel :** `utilisateurs`, `clients`, `categories`, `produits`, `commandes`, `lignes_commande` et `places_reservees`. Chaque produit est un départ programmé avec capacité et sièges numérotés. La migration attribue des places aux anciennes réservations en attente ou confirmées et fixe au minimum leur capacité déjà engagée; l'équipe doit vérifier la capacité réelle de ces départs migrés. Les sièges des réservations annulées sont conservés comme historique inactif et peuvent être réattribués.
+**Schéma actuel :** `utilisateurs`, `clients`, `categories`, `produits`, `commandes`, `lignes_commande`, `places_reservees` et `paiements`. Chaque produit est un départ programmé avec capacité et sièges numérotés. La migration attribue des places aux anciennes réservations en attente ou confirmées et fixe au minimum leur capacité déjà engagée; l'équipe doit vérifier la capacité réelle de ces départs migrés. Les paiements historiques ne sont pas inventés et les échéances inconnues restent vides. Les sièges des réservations annulées sont conservés comme historique inactif et peuvent être réattribués.
 
 ## Recherche, conception et sources
 

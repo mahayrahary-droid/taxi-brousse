@@ -27,6 +27,18 @@
             </div>
         </div>
 
+        <div class="alert <?= $isPaymentLate ? 'alert-warning' : ($payment ? 'alert-success' : 'alert-info') ?> mt-3 mb-0" role="status">
+            <strong>Paiement : <?= escape($paymentStatus) ?></strong>
+            <?php if ($payment): ?>
+                <span> · Réglée en espèces le <?= escape($payment['date_paiement']) ?>.
+                    <a class="btn btn-sm btn-success ms-2" href="/paiements/<?= (int) $payment['id'] ?>/recu">Consulter le reçu</a></span>
+            <?php elseif ($order['date_limite_paiement'] !== null): ?>
+                <span> · Montant intégral à régler avant le <?= escape($order['date_limite_paiement']) ?>.</span>
+            <?php else: ?>
+                <span> · Aucune échéance historique fiable n’est disponible pour cette commande.</span>
+            <?php endif; ?>
+        </div>
+
         <?php if (!$orderLines): ?>
             <div class="alert alert-info mt-3 mb-0" role="status">Cette commande ne contient aucune ligne.</div>
         <?php else: ?>
@@ -61,7 +73,11 @@
         <?php endif; ?>
     </article>
 
-    <?php if ($canManageOrders): ?>
+    <?php if ($canRecordPayment): ?>
+        <p class="mt-3"><a class="btn btn-success" href="/commandes/<?= (int) $order['id'] ?>/paiement">Enregistrer le paiement en espèces</a></p>
+    <?php endif; ?>
+
+    <?php if ($canManageOrders && ($order['statut'] === 'en_attente' || $canCancelOrder)): ?>
         <section class="mt-3" aria-labelledby="order-status-title">
             <h2 class="h5" id="order-status-title">Mettre à jour le statut</h2>
             <?php if ($order['statut'] === 'annulee'): ?>
@@ -73,9 +89,9 @@
                     <?php if ($order['statut'] === 'en_attente'): ?>
                         <button class="btn btn-success" type="submit" name="statut" value="confirmee">Confirmer la commande</button>
                     <?php endif; ?>
-                    <button class="btn btn-outline-danger" type="submit" name="statut" value="annulee">
-                        <?= $order['statut'] === 'confirmee' ? 'Annuler la commande confirmée' : 'Annuler la commande' ?>
-                    </button>
+                    <?php if ($canCancelOrder): ?>
+                        <button class="btn btn-outline-danger" type="submit" name="statut" value="annulee">Annuler la commande impayée</button>
+                    <?php endif; ?>
                 </form>
             <?php endif; ?>
         </section>

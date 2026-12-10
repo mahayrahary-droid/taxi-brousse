@@ -22,7 +22,7 @@
         </div>
         <div class="mb-3">
             <label class="form-label" for="product-price">Prix (Ar) <span aria-hidden="true">*</span></label>
-            <input class="form-control" id="product-price" name="prix" type="number" min="0" step="1" required
+            <input class="form-control" id="product-price" name="prix" type="number" min="1" step="1" required
                 value="<?= escape($formValues['prix'] ?? '') ?>">
         </div>
         <div class="mb-3">

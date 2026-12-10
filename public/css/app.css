@@ -338,6 +338,45 @@ a:hover {
     color: var(--muted);
 }
 
+.trip-facts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 20px;
+}
+
+.trip-fact {
+    display: grid;
+    min-width: 180px;
+    gap: 5px;
+    padding: 13px 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--white);
+}
+
+.trip-fact span {
+    color: var(--muted);
+    font-size: .78rem;
+    font-weight: 650;
+}
+
+.trip-fact strong {
+    color: var(--anthracite);
+    font-size: 1.1rem;
+    font-weight: 750;
+}
+
+.trip-fact-price {
+    border-color: #c8dfd2;
+    background: var(--emerald-light);
+}
+
+.trip-fact-price strong {
+    color: var(--emerald-dark);
+    font-size: 1.4rem;
+}
+
 .role-badge {
     display: inline-flex;
     align-items: center;
@@ -1018,4 +1057,30 @@ a:hover {
         margin-left: 68px;
     }
 
+}
+
+@media print {
+    .sidebar,
+    .topbar,
+    .app-footer,
+    .page-heading .btn {
+        display: none !important;
+    }
+
+    .app-shell,
+    .main-column,
+    .page-content,
+    .dashboard-section,
+    .payment-receipt {
+        display: block !important;
+        width: 100% !important;
+        max-width: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+    }
+
+    .payment-receipt {
+        border: 0 !important;
+    }
 }

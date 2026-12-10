@@ -59,6 +59,7 @@
                         <th scope="col">Départ</th>
                         <th scope="col" aria-sort="<?= $sort === 'prix' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' ?>"><a href="<?= escape($sortLinks['prix']) ?>">Prix</a></th>
                         <th scope="col">Places disponibles</th>
+                        <th scope="col"><span class="visually-hidden">Actions</span></th>
                         <?php if ($canManageCatalog): ?>
                             <th scope="col" aria-sort="<?= $sort === 'actif' ? ($direction === 'asc' ? 'ascending' : 'descending') : 'none' ?>"><a href="<?= escape($sortLinks['actif']) ?>">État</a></th>
                         <?php endif; ?>
@@ -72,6 +73,7 @@
                             <td><?= $item['date_depart'] !== '' ? escape(date('d/m/Y H:i', strtotime($item['date_depart']))) : 'À définir' ?></td>
                             <td><?= number_format((int) $item['prix'], 0, ',', ' ') ?> Ar</td>
                             <td><?= (int) $item['places_disponibles'] ?> / <?= (int) $item['places_totales'] ?></td>
+                            <td><a class="btn btn-sm btn-outline-secondary" href="/produits/<?= (int) $item['id'] ?>">Voir</a></td>
                             <?php if ($canManageCatalog): ?>
                                 <td><?= (int) $item['actif'] === 1 ? 'Actif' : 'Inactif' ?></td>
                             <?php endif; ?>

@@ -18,7 +18,9 @@ class Produit
         $parameters = [];
 
         if (!$includeInactive || $activeFilter === 'actif') {
-            $conditions[] = "p.actif = 1 AND datetime(p.date_depart) >= CURRENT_TIMESTAMP";
+            $conditions[] = "p.actif = 1 AND p.date_depart >= :now AND p.prix > 0
+                AND strftime('%Y-%m-%d %H:%M:%S', p.date_depart) = p.date_depart";
+            $parameters['now'] = DateMetier::nowForDatabase();
         } elseif ($activeFilter === 'inactif') {
             $conditions[] = 'p.actif = 0';
         }
@@ -59,11 +61,13 @@ class Produit
         $sortColumn = $sortColumns[$sort] ?? $sortColumns['nom'];
         $sortDirection = $direction === 'desc' ? 'DESC' : 'ASC';
 
+        $parameters['now'] = DateMetier::nowForDatabase();
         $statement = $database->prepare(
             'SELECT p.id, p.nom, p.description, p.prix, p.actif,
                     p.date_depart, p.places_totales,
                     CASE
-                        WHEN p.actif = 1 AND datetime(p.date_depart) >= CURRENT_TIMESTAMP
+                        WHEN p.actif = 1 AND p.date_depart >= :now AND p.prix > 0
+                             AND strftime(\'%Y-%m-%d %H:%M:%S\', p.date_depart) = p.date_depart
                         THEN MAX(0, p.places_totales - (
                             SELECT COUNT(*) FROM places_reservees pr
                             WHERE pr.produit_id = p.id AND pr.active = 1
@@ -98,7 +102,8 @@ class Produit
             'SELECT p.id, p.nom, p.description, p.prix, p.actif,
                     p.date_depart, p.places_totales,
                     CASE
-                        WHEN p.actif = 1 AND datetime(p.date_depart) >= CURRENT_TIMESTAMP
+                        WHEN p.actif = 1 AND p.date_depart >= :now AND p.prix > 0
+                             AND strftime(\'%Y-%m-%d %H:%M:%S\', p.date_depart) = p.date_depart
                         THEN MAX(0, p.places_totales - (
                             SELECT COUNT(*) FROM places_reservees pr
                             WHERE pr.produit_id = p.id AND pr.active = 1
@@ -110,7 +115,7 @@ class Produit
              JOIN categories c ON c.id = p.categorie_id
              WHERE p.id = :id'
         );
-        $statement->execute(['id' => $id]);
+        $statement->execute(['id' => $id, 'now' => DateMetier::nowForDatabase()]);
         $product = $statement->fetch(PDO::FETCH_ASSOC);
 
         return $product ?: null;
@@ -119,7 +124,8 @@ class Produit
     public static function activeForOrders(PDO $database, array $existingProductIds = []): array
     {
         $conditions = [
-            "(actif = 1 AND date_depart <> '' AND datetime(date_depart) >= datetime('now')
+            "(actif = 1 AND prix > 0 AND date_depart <> '' AND date_depart >= :now
+              AND strftime('%Y-%m-%d %H:%M:%S', date_depart) = date_depart
               AND places_totales > (
                 SELECT COUNT(*) FROM places_reservees pr
                 WHERE pr.produit_id = produits.id AND pr.active = 1
@@ -141,6 +147,7 @@ class Produit
              WHERE ' . implode(' OR ', $conditions) . '
              ORDER BY nom COLLATE NOCASE, id'
         );
+        $parameters['now'] = $parameters['now'] ?? DateMetier::nowForDatabase();
         $statement->execute($parameters);
 
         return $statement->fetchAll(PDO::FETCH_ASSOC);

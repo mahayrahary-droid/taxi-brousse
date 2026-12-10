@@ -38,9 +38,9 @@ function validateProductForm(PDO $database, array &$values, ?int $productId = nu
         return 'La description ne peut pas dépasser 1 000 caractères.';
     }
 
-    $price = filter_var($values['prix'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    $price = filter_var($values['prix'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($price === false) {
-        return 'Le prix doit être un nombre entier positif ou nul en ariary.';
+        return 'Le tarif doit être un entier strictement supérieur à zéro ariary.';
     }
 
     $categoryId = filter_var(

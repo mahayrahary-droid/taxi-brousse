@@ -22,7 +22,8 @@ class Commande
         string $sort,
         string $direction,
         int $requestedPage,
-        ?int $clientId = null
+        ?int $clientId = null,
+        string $paymentFilter = ''
     ): array {
         $conditions = [];
         $parameters = [];
@@ -30,6 +31,15 @@ class Commande
         if ($clientId !== null) {
             $conditions[] = 'co.client_id = :client_id';
             $parameters['client_id'] = $clientId;
+        }
+        if ($paymentFilter === 'payee') {
+            $conditions[] = 'pa.id IS NOT NULL';
+        } elseif ($paymentFilter === 'impayee') {
+            $conditions[] = 'pa.id IS NULL';
+        } elseif ($paymentFilter === 'en_retard') {
+            $conditions[] = "pa.id IS NULL AND co.statut <> 'annulee'
+                AND co.date_limite_paiement IS NOT NULL AND co.date_limite_paiement < :now";
+            $parameters['now'] = DateMetier::nowForDatabase();
         }
         if ($status !== '') {
             $conditions[] = 'co.statut = :statut';
@@ -67,7 +77,8 @@ class Commande
         $whereClause = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
         $count = $database->prepare(
             'SELECT COUNT(*) FROM commandes co
-             LEFT JOIN clients c ON c.id = co.client_id' . $whereClause
+             LEFT JOIN clients c ON c.id = co.client_id
+             LEFT JOIN paiements pa ON pa.commande_id = co.id' . $whereClause
         );
         $count->execute($parameters);
         $total = (int) $count->fetchColumn();
@@ -85,12 +96,14 @@ class Commande
         $sortDirection = $direction === 'asc' ? 'ASC' : 'DESC';
 
         $statement = $database->prepare(
-            'SELECT co.id, co.client_id, co.date_commande, co.statut,
+            'SELECT co.id, co.client_id, co.date_commande, co.date_limite_paiement, co.statut,
                     c.nom AS client_nom,
+                    pa.id AS paiement_id, pa.date_paiement,
                     COUNT(lc.id) AS nombre_lignes,
                     COALESCE(SUM(lc.quantite * lc.prix_unitaire), 0) AS total
              FROM commandes co
              LEFT JOIN clients c ON c.id = co.client_id
+             LEFT JOIN paiements pa ON pa.commande_id = co.id
              LEFT JOIN lignes_commande lc ON lc.commande_id = co.id'
             . $whereClause .
             ' GROUP BY co.id
@@ -115,11 +128,13 @@ class Commande
     public static function findById(PDO $database, int $id): ?array
     {
         $statement = $database->prepare(
-            'SELECT co.id, co.client_id, co.date_commande, co.statut,
+            'SELECT co.id, co.client_id, co.date_commande, co.date_limite_paiement, co.statut,
                     c.nom AS client_nom, c.email AS client_email,
+                    pa.id AS paiement_id, pa.date_paiement,
                     COALESCE(SUM(lc.quantite * lc.prix_unitaire), 0) AS total
              FROM commandes co
              LEFT JOIN clients c ON c.id = co.client_id
+             LEFT JOIN paiements pa ON pa.commande_id = co.id
              LEFT JOIN lignes_commande lc ON lc.commande_id = co.id
              WHERE co.id = :id
              GROUP BY co.id'
@@ -150,6 +165,7 @@ class Commande
 
     public static function createWithLines(PDO $database, int $clientId, array $lines): int
     {
+        $database->exec('PRAGMA busy_timeout = 5000');
         $database->beginTransaction();
 
         try {
@@ -163,9 +179,20 @@ class Commande
             }
 
             $statement = $database->prepare(
-                'INSERT INTO commandes (client_id) VALUES (:client_id)'
+                'INSERT INTO commandes (client_id, date_commande, date_limite_paiement, statut)
+                 VALUES (:client_id, :date_commande, :date_limite_paiement, :statut)'
             );
-            $statement->execute(['client_id' => $clientId]);
+            $createdAt = DateMetier::now();
+            $departures = array_map(
+                static fn (array $product): string => $product['date_depart'],
+                array_values($productPrices)
+            );
+            $statement->execute([
+                'client_id' => $clientId,
+                'date_commande' => $createdAt->format('Y-m-d H:i:s'),
+                'date_limite_paiement' => DateMetier::paymentDeadline($departures, $createdAt),
+                'statut' => 'confirmee',
+            ]);
             $orderId = (int) $database->lastInsertId();
 
             $lineStatement = $database->prepare(
@@ -182,7 +209,7 @@ class Commande
                     'commande_id' => $orderId,
                     'produit_id' => $line['produit_id'],
                     'quantite' => $line['quantite'],
-                    'prix_unitaire' => $productPrices[$line['produit_id']],
+                    'prix_unitaire' => $productPrices[$line['produit_id']]['prix'],
                 ]);
                 $lineId = (int) $database->lastInsertId();
                 self::insertSeats($database, $lineId, (int) $line['produit_id'], $line['places']);
@@ -206,11 +233,14 @@ class Commande
             self::lockProducts($database, $lines);
             self::rejectDuplicateProducts($lines);
             $statusStatement = $database->prepare(
-                'SELECT statut FROM commandes WHERE id = :id'
+                'SELECT statut,
+                        EXISTS (SELECT 1 FROM paiements WHERE commande_id = commandes.id) AS est_payee
+                 FROM commandes WHERE id = :id'
             );
             $statusStatement->execute(['id' => $orderId]);
-            if ($statusStatement->fetchColumn() !== 'en_attente') {
-                throw new DomainException('Seule une commande en attente peut être modifiée.');
+            $orderState = $statusStatement->fetch(PDO::FETCH_ASSOC);
+            if (!$orderState || $orderState['statut'] !== 'en_attente' || (int) $orderState['est_payee'] === 1) {
+                throw new DomainException('Seule une commande en attente et impayée peut être modifiée.');
             }
 
             $oldLinesStatement = $database->prepare(
@@ -246,7 +276,7 @@ class Commande
 
             foreach ($lines as $line) {
                 $productId = $line['produit_id'];
-                $price = $oldPrices[$productId] ?? $currentPrices[$productId];
+                $price = $oldPrices[$productId] ?? $currentPrices[$productId]['prix'];
                 $insertStatement->execute([
                     'commande_id' => $orderId,
                     'produit_id' => $productId,
@@ -266,9 +296,13 @@ class Commande
         }
     }
 
-    public static function changeStatus(PDO $database, int $id, string $newStatus): bool
+    public static function changeStatus(PDO $database, int $id, string $newStatus, string $actorRole): bool
     {
-        if (!in_array($newStatus, ['confirmee', 'annulee'], true)) {
+        if (
+            !in_array($newStatus, ['confirmee', 'annulee'], true)
+            || !in_array($actorRole, ['administrateur', 'gestionnaire'], true)
+            || $newStatus === 'annulee' && $actorRole !== 'gestionnaire'
+        ) {
             return false;
         }
 
@@ -281,7 +315,10 @@ class Commande
                    AND (
                        (statut = 'en_attente' AND :pending_status IN ('confirmee', 'annulee'))
                        OR (statut = 'confirmee' AND :confirmed_status = 'annulee')
-                   )"
+                   )
+                   AND (:new_status <> 'annulee' OR NOT EXISTS (
+                       SELECT 1 FROM paiements WHERE commande_id = commandes.id
+                   ))"
             );
             $statement->execute([
                 'new_status' => $newStatus,
@@ -322,17 +359,27 @@ class Commande
             return [];
         }
 
-        $placeholders = implode(', ', array_fill(0, count($productIds), '?'));
+        $placeholders = [];
+        $parameters = ['now' => DateMetier::nowForDatabase()];
+        foreach ($productIds as $index => $productId) {
+            $placeholder = ':product_' . $index;
+            $placeholders[] = $placeholder;
+            $parameters['product_' . $index] = (int) $productId;
+        }
         $statement = $database->prepare(
-            "SELECT id, prix FROM produits
-             WHERE actif = 1 AND date_depart <> '' AND datetime(date_depart) >= datetime('now')
-               AND id IN (" . $placeholders . ')'
+            "SELECT id, prix, date_depart FROM produits
+             WHERE actif = 1 AND prix > 0 AND date_depart <> '' AND date_depart >= :now
+               AND strftime('%Y-%m-%d %H:%M:%S', date_depart) = date_depart
+               AND id IN (" . implode(', ', $placeholders) . ')'
         );
-        $statement->execute($productIds);
+        $statement->execute($parameters);
 
         $prices = [];
         foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $product) {
-            $prices[(int) $product['id']] = (int) $product['prix'];
+            $prices[(int) $product['id']] = [
+                'prix' => (int) $product['prix'],
+                'date_depart' => $product['date_depart'],
+            ];
         }
 
         return $prices;
@@ -382,8 +429,7 @@ class Commande
         }
 
         $productStatement = $database->prepare(
-            "SELECT id, places_totales, actif,
-                    datetime(date_depart) >= CURRENT_TIMESTAMP AS depart_ouvert
+            "SELECT id, places_totales, actif, prix, date_depart
              FROM produits WHERE id = :id"
         );
         $productStatement->execute(['id' => $line['produit_id']]);
@@ -391,7 +437,13 @@ class Commande
         if (!$product) {
             throw new InvalidArgumentException('Le voyage sélectionné n’existe plus.');
         }
-        if (!(int) $product['actif'] || !(int) $product['depart_ouvert']) {
+        $departure = DateMetier::parse($product['date_depart']);
+        if (
+            !(int) $product['actif']
+            || (int) $product['prix'] <= 0
+            || $departure === null
+            || $departure < DateMetier::now()
+        ) {
             throw new DomainException('Ce départ n’est plus ouvert aux réservations.');
         }
 

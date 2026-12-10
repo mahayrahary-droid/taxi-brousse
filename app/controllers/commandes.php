@@ -112,16 +112,25 @@ function orderDateIsValid(string $value): bool
 
 function renderOrderDetails(PDO $database, array $order, ?string $error = null): void
 {
+    $user = currentUser();
+    $hasPayment = $order['paiement_id'] !== null;
+    $deadline = $order['date_limite_paiement'];
+    $isLate = !$hasPayment && $order['statut'] !== 'annulee'
+        && $deadline !== null && $deadline < DateMetier::nowForDatabase();
     renderPage('commandes/show.php', 'Commande #' . (int) $order['id'], 'main', [
         'order' => $order,
         'orderLines' => Commande::lines($database, (int) $order['id']),
         'orderStatuses' => Commande::statuses(),
-        'canManageOrders' => in_array(
-            currentUser()['role'],
-            ['administrateur', 'gestionnaire'],
-            true
-        ),
-        'canEditOrder' => $order['statut'] === 'en_attente',
+        'payment' => Paiement::findByOrder($database, (int) $order['id']),
+        'paymentStatus' => $hasPayment ? 'Payée' : ($isLate ? 'Impayée en retard' : 'Impayée'),
+        'isPaymentLate' => $isLate,
+        'canManageOrders' => in_array($user['role'], ['administrateur', 'gestionnaire'], true),
+        'canEditOrder' => $order['statut'] === 'en_attente' && !$hasPayment,
+        'canRecordPayment' => in_array($user['role'], ['administrateur', 'gestionnaire'], true)
+            && !$hasPayment && $order['statut'] !== 'annulee'
+            && (!$isLate || $deadline === null),
+        'canCancelOrder' => $user['role'] === 'gestionnaire'
+            && !$hasPayment && $order['statut'] !== 'annulee',
         'error' => $error,
     ]);
 }
@@ -149,6 +158,11 @@ Flight::route('GET /commandes', function () {
     $status = $_GET['statut'] ?? '';
     $statuses = Commande::statuses();
     $status = is_string($status) && array_key_exists($status, $statuses) ? $status : '';
+    $paymentFilter = $_GET['paiement'] ?? '';
+    $paymentFilter = is_string($paymentFilter)
+        && in_array($paymentFilter, ['payee', 'impayee', 'en_retard'], true)
+            ? $paymentFilter
+            : '';
     $fromDate = $_GET['du'] ?? '';
     $fromDate = is_string($fromDate) ? trim($fromDate) : '';
     $toDate = $_GET['au'] ?? '';
@@ -198,11 +212,13 @@ Flight::route('GET /commandes', function () {
         $sort,
         $direction,
         $requestedPage,
-        $clientId
+        $clientId,
+        $paymentFilter
     );
     $query = [
         'q' => $search,
         'statut' => $status,
+        'paiement' => $paymentFilter,
         'du' => $fromDate,
         'au' => $toDate,
         'tri' => $sort,
@@ -221,6 +237,7 @@ Flight::route('GET /commandes', function () {
         'orders' => $result['orders'],
         'search' => $search,
         'filter' => $status,
+        'paymentFilter' => $paymentFilter,
         'dateFrom' => $fromDate,
         'dateTo' => $toDate,
         'sort' => $sort,
@@ -381,9 +398,9 @@ Flight::route('GET /commandes/@id/modifier', function ($id) {
         renderNotFoundPage();
         return;
     }
-    if ($order['statut'] !== 'en_attente') {
+    if ($order['statut'] !== 'en_attente' || $order['paiement_id'] !== null) {
         Flight::app()->response()->status(409);
-        renderOrderDetails($database, $order, 'Seules les commandes en attente peuvent être modifiées.');
+        renderOrderDetails($database, $order, 'Seules les commandes en attente et impayées peuvent être modifiées.');
         return;
     }
 
@@ -441,9 +458,9 @@ Flight::route('POST /commandes/@id/modifier', function ($id) {
         );
         return;
     }
-    if ($order['statut'] !== 'en_attente') {
+    if ($order['statut'] !== 'en_attente' || $order['paiement_id'] !== null) {
         Flight::app()->response()->status(409);
-        renderOrderDetails($database, $order, 'Seules les commandes en attente peuvent être modifiées.');
+        renderOrderDetails($database, $order, 'Seules les commandes en attente et impayées peuvent être modifiées.');
         return;
     }
 
@@ -481,17 +498,19 @@ Flight::route('POST /commandes/@id/modifier', function ($id) {
 });
 
 Flight::route('POST /commandes/@id/statut', function ($id) {
-    requireRole(['administrateur', 'gestionnaire']);
     $orderId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $newStatus = $_POST['statut'] ?? '';
     if ($orderId === false || !is_string($newStatus)) {
         renderNotFoundPage();
         return;
     }
+    $actor = requireRole($newStatus === 'annulee'
+        ? ['gestionnaire']
+        : ['administrateur', 'gestionnaire']);
     if (!validCsrfToken()) {
         Flight::app()->response()->status(400);
         $error = 'Le formulaire a expiré. Veuillez réessayer.';
-    } elseif (!Commande::changeStatus(Flight::app()->get('db'), (int) $orderId, $newStatus)) {
+    } elseif (!Commande::changeStatus(Flight::app()->get('db'), (int) $orderId, $newStatus, $actor['role'])) {
         Flight::app()->response()->status(409);
         $error = 'Ce changement de statut n’est pas autorisé.';
     } else {

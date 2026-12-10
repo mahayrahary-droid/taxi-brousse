@@ -9,10 +9,11 @@ class Dashboard
 
     public static function orderCountToday(PDO $database): int
     {
-        return (int) $database->query(
-            "SELECT COUNT(*) FROM commandes
-             WHERE date(date_commande) = date('now')"
-        )->fetchColumn();
+        $statement = $database->prepare(
+            'SELECT COUNT(*) FROM commandes WHERE date(date_commande) = :today'
+        );
+        $statement->execute(['today' => DateMetier::now()->format('Y-m-d')]);
+        return (int) $statement->fetchColumn();
     }
 
     public static function pendingOrderCount(PDO $database): int
@@ -34,7 +35,7 @@ class Dashboard
 
     public static function dailyOrderCounts(PDO $database): array
     {
-        $today = new DateTimeImmutable('today', new DateTimeZone('UTC'));
+        $today = DateMetier::now()->setTime(0, 0);
         $firstDay = $today->modify('-6 days');
         $statement = $database->prepare(
             "SELECT date(date_commande) AS jour, COUNT(*) AS nombre

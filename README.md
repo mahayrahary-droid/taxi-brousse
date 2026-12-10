@@ -21,6 +21,7 @@ php -S 127.0.0.1:8000 -t public
 Ouvrir ensuite <http://127.0.0.1:8000>. Le point d'entrée est `public/index.php`.
 
 Le test ciblé des réservations et de la migration SQLite s'exécute avec `php tests/seat_reservations.php`.
+Le test de concurrence des sièges et des paiements s'exécute avec `php tests/payment_concurrency.php` (extension PHP `pcntl` requise). Ces tests utilisent uniquement des bases SQLite en mémoire ou temporaires.
 
 Le seeder ajoute les données de démonstration et crée, si nécessaire, les comptes administrateur, gestionnaire et utilisateur. Il génère leurs mots de passe aléatoirement et les affiche une seule fois dans le terminal lors de la création. Les comptes existants ne sont pas modifiés. Ce sont des comptes de développement local, à ne pas utiliser en production.
 
@@ -56,15 +57,18 @@ Les contrôles de rôles sont exécutés côté serveur. Les visiteurs peuvent c
 | Créer une réservation et choisir les sièges | Non | Pour soi-même | Pour un client | Pour un client |
 | Consulter les réservations | Non | Les siennes | Toutes | Toutes |
 | Modifier une réservation en attente | Non | Les siennes | Toutes | Toutes |
-| Confirmer ou annuler une réservation | Non | Non | Oui | Oui |
-| Consulter ou imprimer un billet | Non | Ses billets | Tous | Tous |
+| Confirmer une ancienne réservation en attente | Non | Non | Oui | Oui |
+| Annuler une réservation impayée | Non | Non | Oui | Non |
+| Annuler une réservation payée | Non | Non | Non | Non |
+| Enregistrer un paiement reçu en espèces | Non | Non | Oui | Oui |
+| Consulter ou imprimer un reçu | Non | Les siens | Tous | Tous |
 | Gérer les comptes | Non | Non | Non | Oui |
 | Modifier le rôle d'un compte existant | Non | Non | Non | Non |
 | Consulter le tableau de bord | Non | Non | Vue opérationnelle | Vue globale |
 
 En attendant la création de la page de recherche `/trajets`, un compte `utilisateur` est redirigé vers l'accueil `/` après connexion. Il n'a pas de tableau de bord et ne peut pas accéder à `/dashboard`.
 
-Une réservation commence « en attente » et bloque immédiatement les sièges choisis. Un gestionnaire ou administrateur peut la confirmer ou l'annuler; l'annulation libère les sièges. Une réservation en attente ne peut être modifiée que pour son propre compte ou par un rôle de gestion. Les réservations confirmées ne sont pas modifiables; une correction se fait en annulant puis en recréant la réservation.
+Une nouvelle réservation est automatiquement confirmée dans la même transaction que ses lignes et ses sièges. Elle peut rester impayée. Les réservations historiques en attente conservent leur statut. Une ancienne réservation en attente peut être modifiée par son propriétaire ou le personnel autorisé.
 
 ## Clients
 
@@ -76,7 +80,19 @@ Les gestionnaires et administrateurs peuvent consulter chaque fiche à l'adresse
 
 Chaque produit du catalogue représente un départ concret : itinéraire, date/heure, tarif et capacité en places. Les places portent un numéro de siège de 1 à la capacité. Les départs passés et les sièges déjà attribués ne peuvent pas être réservés; le serveur revérifie la disponibilité au moment de l'enregistrement et la base impose l'unicité d'un siège actif pour un départ.
 
-Les utilisateurs ordinaires créent et consultent leurs propres réservations liées à leur fiche client. Les gestionnaires et administrateurs peuvent consulter, créer et gérer les réservations de tous les clients. La réservation conserve le prix unitaire au moment de l'enregistrement; le total affiché est le nombre de sièges multiplié par ce prix. Aucun paiement n'étant enregistré, ce total n'est pas présenté comme une recette encaissée.
+Les utilisateurs ordinaires créent et consultent leurs propres réservations liées à leur fiche client. Les gestionnaires et administrateurs peuvent consulter et créer des réservations pour tous les clients. Chaque départ doit avoir un tarif supérieur à zéro ariary, validé côté serveur et dans SQLite. La réservation conserve le prix unitaire au moment de l'enregistrement; le total à payer est la somme des quantités multipliées par ces prix historiques.
+
+### Paiements en espèces
+
+Les paiements sont exclusivement en espèces, intégralement et sans acompte. Un gestionnaire ou un administrateur les enregistre après réception réelle de l'argent; l'utilisateur ne peut pas déclarer lui-même un paiement. Une commande ne peut avoir qu'un seul paiement. La table `paiements` conserve le montant, l'heure, le mode et le compte du membre du personnel qui l'a enregistré. Les reçus sont consultables et imprimables depuis la commande. Un paiement ne peut pas être modifié ou supprimé depuis l'application. Aucun paiement par carte ou Mobile Money, remboursement ou annulation de commande payée n'est prévu.
+
+Le paiement doit être reçu dans les 48 heures après la réservation, ou avant l'heure du départ si elle arrive plus tôt. Une réservation impayée après cette échéance reste confirmée et ses sièges restent bloqués, mais elle est signalée en retard. Il n'y a pas d'annulation automatique. Seul un gestionnaire peut annuler une commande impayée; l'administrateur ne le peut pas. Après échéance, le système refuse l'enregistrement du paiement et le gestionnaire doit traiter la réservation.
+
+Les anciennes commandes sont conservées sans paiement créé artificiellement. Leur échéance reste vide lorsque les données historiques ne permettent pas de la déterminer avec certitude; elles ne sont alors pas signalées en retard automatiquement. Si la base contient déjà un départ dont le tarif est nul ou négatif, la migration s'arrête sans modifier les données : le tarif doit être vérifié et corrigé avec le binôme avant de relancer l'application.
+
+Toutes les dates métier utilisent le fuseau `Indian/Antananarivo` et le format `YYYY-MM-DD HH:MM:SS` dans SQLite.
+
+Les billets ne sont pas encore implémentés; le reçu de paiement ne constitue pas un billet.
 
 Une migration ajoute aux départs existants une date et une capacité par défaut non réservable, puis attribue des numéros de siège aux réservations actives déjà enregistrées sans écraser les données. Pour chaque réservation existante, la capacité minimale devient le nombre de places déjà engagées; le personnel doit vérifier et corriger la capacité réelle avant d'ouvrir ce départ à la vente.
 
@@ -84,7 +100,7 @@ Une migration ajoute aux départs existants une date et une capacité par défau
 
 ### Indicateurs et graphique
 
-- Le tableau de bord compte les clients, les réservations créées aujourd'hui et celles en attente, et présente la valeur des réservations confirmées. La valeur est le montant commandé, pas un montant encaissé; les paiements ne sont pas modélisés.
+- Le tableau de bord compte les clients, les réservations créées aujourd'hui et celles en attente, et présente la valeur des réservations confirmées. Cette valeur décrit les commandes, pas les espèces encaissées.
 - Un graphique en barres compare le nombre de réservations créées par jour sur les sept derniers jours. Datawrapper décrit l'usage des barres pour comparer des catégories; source : [Datawrapper Docs — bar chart](https://www.datawrapper.de/docs/how-to-create-a-bar-chart), consultée le 8 décembre 2026.
 
 ### Accessibilité

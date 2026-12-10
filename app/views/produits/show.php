@@ -2,10 +2,20 @@
     <div>
         <span class="eyebrow">Voyage · <?= escape($product['categorie_nom']) ?></span>
         <h1><?= escape($product['nom']) ?></h1>
-        <p><?= number_format((int) $product['prix'], 0, ',', ' ') ?> Ar · Départ le
-            <?= $product['date_depart'] !== '' ? escape(date('d/m/Y à H:i', strtotime($product['date_depart']))) : 'à définir' ?>
-            · <?= (int) $product['places_disponibles'] ?> place<?= (int) $product['places_disponibles'] === 1 ? '' : 's' ?> disponible<?= (int) $product['places_disponibles'] === 1 ? '' : 's' ?>
-        </p>
+        <div class="trip-facts" aria-label="Informations principales du voyage">
+            <div class="trip-fact trip-fact-price">
+                <span>Prix par place</span>
+                <strong><?= number_format((int) $product['prix'], 0, ',', ' ') ?> Ar</strong>
+            </div>
+            <div class="trip-fact">
+                <span>Date et heure de départ</span>
+                <strong><?= $product['date_depart'] !== '' ? escape(date('d/m/Y à H:i', strtotime($product['date_depart']))) : 'À définir' ?></strong>
+            </div>
+            <div class="trip-fact">
+                <span>Places disponibles</span>
+                <strong><?= (int) $product['places_disponibles'] ?> / <?= (int) $product['places_totales'] ?></strong>
+            </div>
+        </div>
     </div>
     <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-outline-secondary" href="/produits">Retour aux services</a>
