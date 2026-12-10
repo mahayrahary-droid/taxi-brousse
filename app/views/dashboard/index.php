@@ -20,11 +20,15 @@
         <a class="btn btn-emerald" href="/dashboard">Réessayer</a>
     </section>
 <?php else: ?>
+    <?php
+    $dailyOrders = $dashboardMetrics['dailyOrders'] ?? [];
+    $maximumDailyOrders = max(1, max(array_column($dailyOrders, 'count') ?: [0]));
+    ?>
     <section class="dashboard-section" aria-labelledby="dashboard-stats-title">
         <div class="section-heading">
             <div>
-                <h2 id="dashboard-stats-title">Clients enregistrés</h2>
-                <p>Nombre de fiches clients actuellement enregistrées.</p>
+                <h2 id="dashboard-stats-title">Indicateurs de la coopérative</h2>
+                <p>Les montants sont calculés depuis les lignes des commandes; aucun paiement n'est enregistré.</p>
             </div>
             <?php if ($user['role'] === 'administrateur'): ?>
                 <a class="text-link" href="/admin/utilisateurs">
@@ -34,14 +38,60 @@
         </div>
 
         <div class="row g-3">
-            <div class="col-12 col-sm-6 col-xl-4">
+            <div class="col-12 col-sm-6 col-xl-3">
                 <article class="stat-card stat-card-primary">
                     <span class="stat-label">Clients enregistrés</span>
-                    <strong class="stat-value"><?= (int) $clientCount ?></strong>
+                    <strong class="stat-value"><?= (int) $dashboardMetrics['clientCount'] ?></strong>
                     <span class="stat-note">Fiches clients</span>
                 </article>
             </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <article class="stat-card">
+                    <span class="stat-label">Commandes aujourd'hui</span>
+                    <strong class="stat-value"><?= (int) $dashboardMetrics['ordersToday'] ?></strong>
+                    <a class="stat-note" href="/commandes">Consulter les commandes</a>
+                </article>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <article class="stat-card">
+                    <span class="stat-label">En attente</span>
+                    <strong class="stat-value"><?= (int) $dashboardMetrics['pendingOrders'] ?></strong>
+                    <a class="stat-note" href="/commandes?statut=en_attente">Voir les commandes en attente</a>
+                </article>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <article class="stat-card">
+                    <span class="stat-label">Valeur des commandes confirmées</span>
+                    <strong class="stat-value"><?= number_format((int) $dashboardMetrics['confirmedOrderValue'], 0, ',', ' ') ?> Ar</strong>
+                    <span class="stat-note">Montant commandé, pas un montant encaissé</span>
+                </article>
+            </div>
         </div>
+    </section>
+
+    <section class="dashboard-section" aria-labelledby="orders-chart-title">
+        <div class="section-heading">
+            <div>
+                <h2 id="orders-chart-title">Commandes des sept derniers jours</h2>
+                <p>Nombre de commandes créées chaque jour.</p>
+            </div>
+        </div>
+        <?php if (array_sum(array_column($dailyOrders, 'count')) === 0): ?>
+            <p class="alert alert-info" role="status">Aucune commande au cours des sept derniers jours.</p>
+        <?php endif; ?>
+        <ol class="orders-chart" aria-label="Nombre de commandes par jour">
+            <?php foreach ($dailyOrders as $day): ?>
+                <li>
+                    <span class="orders-chart-date"><?= escape($day['label']) ?></span>
+                    <div class="orders-chart-track">
+                        <span class="orders-chart-bar"
+                            style="--order-bar-height: <?= (int) round($day['count'] / $maximumDailyOrders * 100) ?>%"
+                            aria-hidden="true"></span>
+                    </div>
+                    <strong><?= (int) $day['count'] ?></strong>
+                </li>
+            <?php endforeach; ?>
+        </ol>
     </section>
 
     <?php if ($user['role'] === 'administrateur'): ?>

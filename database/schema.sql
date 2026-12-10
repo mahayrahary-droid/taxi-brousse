@@ -35,6 +35,8 @@ CREATE TABLE IF NOT EXISTS produits (
     nom TEXT NOT NULL,
     description TEXT,
     prix INTEGER NOT NULL CHECK (prix >= 0),
+    date_depart TEXT NOT NULL DEFAULT '',
+    places_totales INTEGER NOT NULL DEFAULT 0 CHECK (places_totales >= 0),
     actif INTEGER NOT NULL DEFAULT 1 CHECK (actif IN (0, 1)),
     FOREIGN KEY (categorie_id) REFERENCES categories(id) ON DELETE RESTRICT
 );
@@ -58,10 +60,48 @@ CREATE TABLE IF NOT EXISTS lignes_commande (
     FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE RESTRICT
 );
 
+CREATE TABLE IF NOT EXISTS places_reservees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ligne_commande_id INTEGER NOT NULL,
+    produit_id INTEGER NOT NULL,
+    numero_place INTEGER NOT NULL CHECK (numero_place > 0),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    FOREIGN KEY (ligne_commande_id, produit_id)
+        REFERENCES lignes_commande(id, produit_id) ON DELETE CASCADE,
+    FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE RESTRICT
+);
+
 CREATE INDEX IF NOT EXISTS idx_commandes_client_date
     ON commandes(client_id, date_commande DESC);
 CREATE INDEX IF NOT EXISTS idx_lignes_commande_commande
     ON lignes_commande(commande_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lignes_commande_id_produit
+    ON lignes_commande(id, produit_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_places_reservees_actives
+    ON places_reservees(produit_id, numero_place)
+    WHERE active = 1;
+CREATE INDEX IF NOT EXISTS idx_places_reservees_ligne
+    ON places_reservees(ligne_commande_id);
+
+CREATE TRIGGER IF NOT EXISTS trg_place_reservee_dans_capacite
+BEFORE INSERT ON places_reservees
+WHEN NEW.numero_place > (
+    SELECT places_totales FROM produits WHERE id = NEW.produit_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'Le siège dépasse la capacité du départ.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_capacite_couvre_sieges_reserves
+BEFORE UPDATE OF places_totales ON produits
+WHEN NEW.places_totales < (
+    SELECT COALESCE(MAX(numero_place), 0)
+    FROM places_reservees
+    WHERE produit_id = OLD.id AND active = 1
+)
+BEGIN
+    SELECT RAISE(ABORT, 'La capacité ne peut pas exclure un siège réservé.');
+END;
 
 CREATE TRIGGER IF NOT EXISTS trg_utilisateur_cree_fiche_client
 AFTER INSERT ON utilisateurs

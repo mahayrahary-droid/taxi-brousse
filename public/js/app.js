@@ -77,3 +77,110 @@ if (userTable && userSearch && userRoleFilter) {
     userSearch.addEventListener('input', filterUsers);
     userRoleFilter.addEventListener('change', filterUsers);
 }
+
+const orderLines = document.querySelector('[data-order-lines]');
+const addOrderLineButton = document.querySelector('[data-add-order-line]');
+const orderLineTemplate = document.querySelector('[data-order-line-template]');
+
+if (orderLines && addOrderLineButton && orderLineTemplate) {
+    const statusMessage = document.querySelector('[data-order-lines-status]');
+    let nextIndex = Number.parseInt(orderLines.dataset.nextIndex || '0', 10);
+
+    function updateSeatCount(row) {
+        const selectedCount = row.querySelectorAll('[data-order-seat]:checked').length;
+        const countLabel = row.querySelector('[data-order-seat-count]');
+        if (countLabel) {
+            countLabel.textContent = `${selectedCount} siège${selectedCount === 1 ? '' : 's'} sélectionné${selectedCount === 1 ? '' : 's'}.`;
+        }
+    }
+
+    function updateDuplicateTrips() {
+        const rows = Array.from(orderLines.querySelectorAll('[data-order-line]'));
+        rows.forEach((row) => {
+            const select = row.querySelector('[data-order-product]');
+            if (!select) {
+                return;
+            }
+            Array.from(select.options).forEach((option) => {
+                option.disabled = option.value !== '' && rows.some((otherRow) => {
+                    if (otherRow === row) {
+                        return false;
+                    }
+                    return otherRow.querySelector('[data-order-product]')?.value === option.value;
+                });
+            });
+        });
+    }
+
+    function configureOrderLine(row) {
+        const productSelect = row.querySelector('[data-order-product]');
+        if (!productSelect) {
+            return;
+        }
+
+        const updateSeatGroups = () => {
+            const selectedProduct = productSelect.value;
+            row.querySelectorAll('[data-seat-group]').forEach((group) => {
+                const isSelectedGroup = group.dataset.productId === selectedProduct;
+                group.hidden = !isSelectedGroup;
+                if (!isSelectedGroup) {
+                    group.querySelectorAll('[data-order-seat]').forEach((seat) => {
+                        seat.checked = false;
+                    });
+                }
+            });
+            updateSeatCount(row);
+        };
+
+        productSelect.addEventListener('change', () => {
+            updateSeatGroups();
+            updateDuplicateTrips();
+        });
+        row.addEventListener('change', (event) => {
+            if (event.target.matches('[data-order-seat]')) {
+                updateSeatCount(row);
+            }
+        });
+        updateSeatGroups();
+    }
+
+    orderLines.querySelectorAll('[data-order-line]').forEach(configureOrderLine);
+    updateDuplicateTrips();
+
+    addOrderLineButton.addEventListener('click', () => {
+        const newLine = orderLineTemplate.content.cloneNode(true);
+        newLine.querySelectorAll('[id], [for], [name]').forEach((element) => {
+            ['id', 'for', 'name'].forEach((attribute) => {
+                const value = element.getAttribute(attribute);
+                if (value) {
+                    element.setAttribute(attribute, value.replace(/__index__/g, String(nextIndex)));
+                }
+            });
+        });
+        orderLines.append(newLine);
+        configureOrderLine(orderLines.lastElementChild);
+        updateDuplicateTrips();
+        nextIndex += 1;
+        orderLines.dataset.nextIndex = String(nextIndex);
+        if (statusMessage) {
+            statusMessage.textContent = 'Un service a été ajouté à la commande.';
+        }
+        orderLines.lastElementChild.querySelector('select')?.focus();
+    });
+
+    orderLines.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
+        const removeButton = event.target.closest('[data-remove-order-line]');
+        if (!removeButton || orderLines.querySelectorAll('[data-order-line]').length <= 1) {
+            return;
+        }
+
+        removeButton.closest('[data-order-line]').remove();
+        updateDuplicateTrips();
+        if (statusMessage) {
+            statusMessage.textContent = 'Le service a été retiré de la commande.';
+        }
+    });
+}

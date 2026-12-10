@@ -107,7 +107,14 @@ function findOrCreateDemoClient(
     return (int) $database->lastInsertId();
 }
 
-function findOrCreateDemoProduct(PDO $database, int $categoryId, string $name, int $price): int
+function findOrCreateDemoProduct(
+    PDO $database,
+    int $categoryId,
+    string $name,
+    int $price,
+    string $departure,
+    int $seatCapacity
+): int
 {
     $statement = $database->prepare(
         'SELECT id FROM produits WHERE categorie_id = :categorie_id AND nom = :nom'
@@ -115,18 +122,32 @@ function findOrCreateDemoProduct(PDO $database, int $categoryId, string $name, i
     $statement->execute(['categorie_id' => $categoryId, 'nom' => $name]);
     $productId = $statement->fetchColumn();
     if ($productId !== false) {
+        $update = $database->prepare(
+            "UPDATE produits
+             SET date_depart = :departure,
+                 places_totales = MAX(places_totales, :seat_capacity)
+             WHERE id = :id"
+        );
+        $update->execute([
+            'departure' => $departure,
+            'seat_capacity' => $seatCapacity,
+            'id' => $productId,
+        ]);
         return (int) $productId;
     }
 
     $statement = $database->prepare(
-        'INSERT INTO produits (categorie_id, nom, description, prix)
-         VALUES (:categorie_id, :nom, :description, :prix)'
+        'INSERT INTO produits
+            (categorie_id, nom, description, prix, date_depart, places_totales)
+         VALUES (:categorie_id, :nom, :description, :prix, :date_depart, :places_totales)'
     );
     $statement->execute([
         'categorie_id' => $categoryId,
         'nom' => $name,
         'description' => 'Service fictif destiné aux essais de l’application.',
         'prix' => $price,
+        'date_depart' => $departure,
+        'places_totales' => $seatCapacity,
     ]);
 
     return (int) $database->lastInsertId();
@@ -138,7 +159,8 @@ function ensureDemoOrder(
     int $productId,
     string $status,
     int $quantity,
-    int $unitPrice
+    int $unitPrice,
+    ?string $createdAt = null
 ): void {
     $statement = $database->prepare(
         'SELECT co.id
@@ -162,10 +184,16 @@ function ensureDemoOrder(
         return;
     }
 
+    $createdAt ??= (new DateTimeImmutable())->format('Y-m-d H:i:s');
     $statement = $database->prepare(
-        'INSERT INTO commandes (client_id, statut) VALUES (:client_id, :statut)'
+        'INSERT INTO commandes (client_id, statut, date_commande)
+         VALUES (:client_id, :statut, :date_commande)'
     );
-    $statement->execute(['client_id' => $clientId, 'statut' => $status]);
+    $statement->execute([
+        'client_id' => $clientId,
+        'statut' => $status,
+        'date_commande' => $createdAt,
+    ]);
     $orderId = (int) $database->lastInsertId();
 
     $statement = $database->prepare(
@@ -178,6 +206,36 @@ function ensureDemoOrder(
         'quantite' => $quantity,
         'prix_unitaire' => $unitPrice,
     ]);
+    $lineId = (int) $database->lastInsertId();
+
+    $occupiedStatement = $database->prepare(
+        'SELECT numero_place FROM places_reservees
+         WHERE produit_id = :produit_id AND active = 1'
+    );
+    $occupiedStatement->execute(['produit_id' => $productId]);
+    $occupied = array_fill_keys(
+        array_map('intval', $occupiedStatement->fetchAll(PDO::FETCH_COLUMN)),
+        true
+    );
+    $seatInsert = $database->prepare(
+        'INSERT INTO places_reservees
+            (ligne_commande_id, produit_id, numero_place, active)
+         VALUES (:line_id, :product_id, :seat_number, :active)'
+    );
+    $seatNumber = 1;
+    for ($count = 0; $count < $quantity; $count++) {
+        while (isset($occupied[$seatNumber])) {
+            $seatNumber++;
+        }
+        $seatInsert->execute([
+            'line_id' => $lineId,
+            'product_id' => $productId,
+            'seat_number' => $seatNumber,
+            'active' => $status === 'annulee' ? 0 : 1,
+        ]);
+        $occupied[$seatNumber] = true;
+        $seatNumber++;
+    }
 }
 
 $newUsers = [];
@@ -217,22 +275,28 @@ try {
     $categoryStatement->execute(['nom' => 'Trajets de démonstration']);
     $categoryId = (int) $categoryStatement->fetchColumn();
 
+    $firstDeparture = (new DateTimeImmutable('+1 day'))->setTime(8, 0)->format('Y-m-d H:i:s');
+    $secondDeparture = (new DateTimeImmutable('+2 days'))->setTime(10, 30)->format('Y-m-d H:i:s');
     $productOneId = findOrCreateDemoProduct(
         $database,
         $categoryId,
         'Antananarivo – Toamasina',
-        35000
+        35000,
+        $firstDeparture,
+        18
     );
     $productTwoId = findOrCreateDemoProduct(
         $database,
         $categoryId,
         'Antananarivo – Fianarantsoa',
-        45000
+        45000,
+        $secondDeparture,
+        18
     );
 
     $cities = ['Antananarivo', 'Toamasina', 'Fianarantsoa', 'Mahajanga', 'Antsirabe'];
     $demoClientIds = [];
-    for ($number = 1; $number <= 25; $number++) {
+    for ($number = 1; $number <= 250; $number++) {
         $suffix = sprintf('%02d', $number);
         $city = $cities[($number - 1) % count($cities)];
         $demoClientIds[] = findOrCreateDemoClient(
@@ -258,6 +322,64 @@ try {
     ensureDemoOrder($database, $demoClientIds[2], $productOneId, 'annulee', 1, 35000);
     ensureDemoOrder($database, $linkedClientId, $productTwoId, 'confirmee', 1, 45000);
 
+    $demoRoutes = [
+        ['Antananarivo', 'Toamasina'],
+        ['Antananarivo', 'Fianarantsoa'],
+        ['Antananarivo', 'Mahajanga'],
+        ['Antananarivo', 'Antsirabe'],
+        ['Toamasina', 'Fianarantsoa'],
+        ['Mahajanga', 'Antsirabe'],
+    ];
+    $reservationStatuses = [
+        'en_attente',
+        'confirmee',
+        'annulee',
+        'confirmee',
+        'en_attente',
+        'confirmee',
+        'annulee',
+        'confirmee',
+    ];
+    $today = new DateTimeImmutable('today');
+
+    for ($tripNumber = 1; $tripNumber <= 60; $tripNumber++) {
+        $dayOffset = intdiv($tripNumber - 1, 2) - 10;
+        $departureDay = $today->modify(($dayOffset >= 0 ? '+' : '') . $dayOffset . ' days');
+        $departureTime = $tripNumber % 2 === 0 ? '14:30' : '07:30';
+        [$origin, $destination] = $demoRoutes[($tripNumber - 1) % count($demoRoutes)];
+        $routeName = 'Voyage de test ' . sprintf('%03d', $tripNumber)
+            . ' - ' . $origin . ' - ' . $destination;
+        $price = 25000 + ($tripNumber % 8) * 2500;
+        $departure = $departureDay->format('Y-m-d') . ' ' . $departureTime . ':00';
+        $tripId = findOrCreateDemoProduct(
+            $database,
+            $categoryId,
+            $routeName,
+            $price,
+            $departure,
+            24
+        );
+
+        foreach ($reservationStatuses as $reservationNumber => $status) {
+            $clientIndex = ($tripNumber * 7 + $reservationNumber * 13) % count($demoClientIds);
+            $quantity = 1 + (($tripNumber + $reservationNumber) % 3);
+            $createdAt = $departureDay
+                ->modify('-' . (1 + (($tripNumber + $reservationNumber) % 20)) . ' days')
+                ->setTime(8 + ($reservationNumber % 10), 15)
+                ->format('Y-m-d H:i:s');
+
+            ensureDemoOrder(
+                $database,
+                $demoClientIds[$clientIndex],
+                $tripId,
+                $status,
+                $quantity,
+                $price,
+                $createdAt
+            );
+        }
+    }
+
     $database->commit();
 } catch (Throwable $exception) {
     if ($database->inTransaction()) {
@@ -275,5 +397,10 @@ foreach ($newUsers as $role => $account) {
 
     echo '- ' . $role . ' : ' . $account['email'] . ' / ' . $account['password'] . PHP_EOL;
 }
-echo "Données prêtes : 25 clients de démonstration, 1 fiche liée au compte utilisateur, 2 services et 4 commandes.\n";
+$counts = [];
+foreach (['clients', 'produits', 'commandes', 'lignes_commande', 'places_reservees'] as $table) {
+    $counts[] = $table . ' ' . (int) $database->query('SELECT COUNT(*) FROM ' . $table)->fetchColumn();
+}
+echo "Jeu de test prêt : 250 clients fictifs, 60 voyages et 480 réservations générés (plus les données initiales). ";
+echo implode(', ', $counts) . ".\n";
 echo "Ces comptes sont réservés au développement local ; ne les utilisez pas en production.\n";
