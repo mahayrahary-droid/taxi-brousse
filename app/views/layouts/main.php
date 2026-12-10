@@ -44,6 +44,21 @@
                             <span class="nav-symbol" aria-hidden="true">C</span> Clients
                         </a>
                     <?php endif; ?>
+                    <?php $catalogueActive = $currentPath === '/produits' || str_starts_with($currentPath, '/produits/'); ?>
+                    <a class="sidebar-link <?= $catalogueActive ? 'active' : '' ?>" href="/produits" <?= $catalogueActive ? 'aria-current="page"' : '' ?>>
+                        <span class="nav-symbol" aria-hidden="true">V</span> Voyages
+                    </a>
+                    <?php if (in_array($user['role'], ['administrateur', 'gestionnaire'], true)): ?>
+                        <?php $categoriesActive = $currentPath === '/categories' || str_starts_with($currentPath, '/categories/'); ?>
+                        <a class="sidebar-link <?= $categoriesActive ? 'active' : '' ?>" href="/categories" <?= $categoriesActive ? 'aria-current="page"' : '' ?>>
+                            <span class="nav-symbol" aria-hidden="true">C</span> Catégories
+                        </a>
+                    <?php endif; ?>
+                    <?php $ordersActive = $currentPath === '/commandes' || str_starts_with($currentPath, '/commandes/'); ?>
+                    <a class="sidebar-link <?= $ordersActive ? 'active' : '' ?>" href="/commandes" <?= $ordersActive ? 'aria-current="page"' : '' ?>>
+                        <span class="nav-symbol" aria-hidden="true">O</span>
+                        <?= $user['role'] === 'utilisateur' ? 'Mes réservations' : 'Réservations' ?>
+                    </a>
                 </nav>
 
                 <div class="sidebar-bottom">

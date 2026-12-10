@@ -69,7 +69,7 @@
                                 <thead>
                                     <tr>
                                         <th scope="col">Service</th>
-                                        <th scope="col">Quantité</th>
+                                        <th scope="col">Sièges</th>
                                         <th scope="col">Prix unitaire</th>
                                         <th scope="col">Sous-total</th>
                                     </tr>
@@ -78,7 +78,7 @@
                                     <?php foreach ($order['lignes'] as $line): ?>
                                         <tr>
                                             <td><?= escape($line['nom'] ?? 'Service indisponible') ?></td>
-                                            <td><?= (int) $line['quantite'] ?></td>
+                                            <td><?= $line['places'] ? 'N° ' . escape(implode(', ', $line['places'])) : (int) $line['quantite'] ?></td>
                                             <td><?= number_format($line['prix_unitaire'], 0, ',', ' ') ?> Ar</td>
                                             <td><?= number_format($line['prix_unitaire'] * $line['quantite'], 0, ',', ' ') ?> Ar</td>
                                         </tr>

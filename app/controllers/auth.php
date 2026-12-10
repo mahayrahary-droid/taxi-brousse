@@ -467,7 +467,13 @@ Flight::route('GET /dashboard', function () {
     $database = Flight::app()->get('db');
 
     try {
-        $clientCount = Dashboard::clientCount($database);
+        $dashboardMetrics = [
+            'clientCount' => Dashboard::clientCount($database),
+            'ordersToday' => Dashboard::orderCountToday($database),
+            'pendingOrders' => Dashboard::pendingOrderCount($database),
+            'confirmedOrderValue' => Dashboard::confirmedOrderValue($database),
+            'dailyOrders' => Dashboard::dailyOrderCounts($database),
+        ];
         $latestUsers = $user['role'] === 'administrateur'
             ? Utilisateur::latestUsers($database)
             : [];
@@ -482,7 +488,8 @@ Flight::route('GET /dashboard', function () {
     }
 
     renderPage('dashboard/index.php', 'Tableau de bord', 'main', [
-        'clientCount' => $clientCount,
+        'clientCount' => $dashboardMetrics['clientCount'],
+        'dashboardMetrics' => $dashboardMetrics,
         'latestUsers' => $latestUsers,
     ]);
 });

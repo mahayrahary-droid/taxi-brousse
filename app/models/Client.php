@@ -112,6 +112,13 @@ class Client
         return $client ?: null;
     }
 
+    public static function forSelect(PDO $database): array
+    {
+        return $database->query(
+            'SELECT id, nom FROM clients ORDER BY nom COLLATE NOCASE, id'
+        )->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     public static function syncLinkedProfile(
         PDO $database,
         int $userId,
@@ -178,11 +185,14 @@ class Client
         $statement = $database->prepare(
             'SELECT co.id, co.date_commande, co.statut,
                     lc.id AS ligne_id, lc.quantite, lc.prix_unitaire,
-                    p.nom AS produit_nom
+                    p.nom AS produit_nom,
+                    GROUP_CONCAT(pr.numero_place, ',') AS places
              FROM commandes co
              LEFT JOIN lignes_commande lc ON lc.commande_id = co.id
              LEFT JOIN produits p ON p.id = lc.produit_id
+             LEFT JOIN places_reservees pr ON pr.ligne_commande_id = lc.id
              WHERE co.client_id = :client_id
+             GROUP BY co.id, lc.id
              ORDER BY co.date_commande DESC, co.id DESC, p.nom COLLATE NOCASE'
         );
         $statement->execute(['client_id' => $clientId]);
@@ -204,6 +214,9 @@ class Client
                     'nom' => $row['produit_nom'],
                     'quantite' => (int) $row['quantite'],
                     'prix_unitaire' => (int) $row['prix_unitaire'],
+                    'places' => $row['places'] === null
+                        ? []
+                        : array_map('intval', explode(',', $row['places'])),
                 ];
             }
         }

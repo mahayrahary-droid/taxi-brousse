@@ -1,0 +1,573 @@
+<?php
+
+function categoryFormValues(): array
+{
+    $name = $_POST['nom'] ?? '';
+
+    return ['nom' => is_string($name) ? trim($name) : ''];
+}
+
+function renderCategoryForm(string $title, array $values, ?int $categoryId = null, ?string $error = null): void
+{
+    renderPage('categories/form.php', $title, 'main', [
+        'formValues' => $values,
+        'categoryId' => $categoryId,
+        'error' => $error,
+    ]);
+}
+
+function productFormValues(): array
+{
+    $values = [];
+    foreach (['nom', 'description', 'prix', 'categorie_id', 'date_depart', 'places_totales'] as $field) {
+        $value = $_POST[$field] ?? '';
+        $values[$field] = is_string($value) ? trim($value) : '';
+    }
+    $values['actif'] = isset($_POST['actif']) && $_POST['actif'] === '1' ? '1' : '0';
+
+    return $values;
+}
+
+function validateProductForm(PDO $database, array &$values, ?int $productId = null): ?string
+{
+    if ($values['nom'] === '' || strlen($values['nom']) > 120) {
+        return 'Le nom est obligatoire et ne peut pas dépasser 120 caractères.';
+    }
+
+    if (strlen($values['description']) > 1000) {
+        return 'La description ne peut pas dépasser 1 000 caractères.';
+    }
+
+    $price = filter_var($values['prix'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+    if ($price === false) {
+        return 'Le prix doit être un nombre entier positif ou nul en ariary.';
+    }
+
+    $categoryId = filter_var(
+        $values['categorie_id'],
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    if ($categoryId === false || !Produit::categoryExists($database, $categoryId)) {
+        return 'Veuillez choisir une catégorie existante.';
+    }
+
+    $departure = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $values['date_depart']);
+    $dateErrors = DateTimeImmutable::getLastErrors();
+    if (
+        $departure === false
+        || $departure->format('Y-m-d\TH:i') !== $values['date_depart']
+        || $dateErrors !== false && ($dateErrors['warning_count'] > 0 || $dateErrors['error_count'] > 0)
+    ) {
+        return 'Veuillez indiquer une date et une heure de départ valides.';
+    }
+
+    $seatCapacity = filter_var(
+        $values['places_totales'],
+        FILTER_VALIDATE_INT,
+        ['options' => ['min_range' => 1]]
+    );
+    if ($seatCapacity === false) {
+        return 'Le nombre de places doit être un entier supérieur à zéro.';
+    }
+    if (
+        $productId !== null
+        && $seatCapacity < Produit::maxActiveSeatNumber($database, $productId)
+    ) {
+        return 'Le nombre de places ne peut pas être inférieur à un siège déjà réservé.';
+    }
+
+    $values['date_depart'] = $departure->format('Y-m-d H:i:s');
+    $values['places_totales'] = (int) $seatCapacity;
+
+    return null;
+}
+
+function renderProductForm(
+    string $title,
+    array $values,
+    array $categories,
+    ?int $productId = null,
+    ?string $error = null
+): void {
+    renderPage('produits/form.php', $title, 'main', [
+        'formValues' => $values,
+        'categories' => $categories,
+        'productId' => $productId,
+        'error' => $error,
+    ]);
+}
+
+function cataloguePaginationUrl(string $path, array $query, int $page): string
+{
+    return $path . '?' . http_build_query([...$query, 'page' => $page]);
+}
+
+function catalogueRequestedPage(): int
+{
+    $page = $_GET['page'] ?? '1';
+
+    return is_string($page) && ctype_digit($page) ? max(1, (int) $page) : 1;
+}
+
+Flight::route('GET /categories', function () {
+    requireRole(['administrateur', 'gestionnaire']);
+
+    $search = $_GET['q'] ?? '';
+    $search = is_string($search) ? trim($search) : '';
+    $result = Categorie::paginate(
+        Flight::app()->get('db'),
+        $search,
+        catalogueRequestedPage()
+    );
+    $query = ['q' => $search];
+
+    renderPage('categories/index.php', 'Catégories', 'main', [
+        'categories' => $result['categories'],
+        'search' => $search,
+        'total' => $result['total'],
+        'page' => $result['page'],
+        'totalPages' => $result['totalPages'],
+        'previousUrl' => $result['page'] > 1
+            ? cataloguePaginationUrl('/categories', $query, $result['page'] - 1)
+            : null,
+        'nextUrl' => $result['page'] < $result['totalPages']
+            ? cataloguePaginationUrl('/categories', $query, $result['page'] + 1)
+            : null,
+    ]);
+});
+
+Flight::route('GET /categories/nouveau', function () {
+    requireRole(['administrateur', 'gestionnaire']);
+    renderCategoryForm('Nouvelle catégorie', ['nom' => '']);
+});
+
+Flight::route('POST /categories', function () {
+    requireRole(['administrateur', 'gestionnaire']);
+    $values = categoryFormValues();
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderCategoryForm('Nouvelle catégorie', $values, null, 'Le formulaire a expiré. Veuillez réessayer.');
+        return;
+    }
+    if ($values['nom'] === '' || strlen($values['nom']) > 100) {
+        Flight::app()->response()->status(422);
+        renderCategoryForm(
+            'Nouvelle catégorie',
+            $values,
+            null,
+            'Le nom est obligatoire et ne peut pas dépasser 100 caractères.'
+        );
+        return;
+    }
+
+    $database = Flight::app()->get('db');
+    if (Categorie::nameExists($database, $values['nom'])) {
+        Flight::app()->response()->status(422);
+        renderCategoryForm('Nouvelle catégorie', $values, null, 'Cette catégorie existe déjà.');
+        return;
+    }
+
+    $categoryId = Categorie::create($database, $values['nom']);
+    $_SESSION['flash_message'] = 'La catégorie a été créée.';
+    Flight::redirect('/categories/' . $categoryId);
+});
+
+Flight::route('GET /categories/@id/modifier', function ($id) {
+    requireRole(['administrateur', 'gestionnaire']);
+    $categoryId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $category = $categoryId === false
+        ? null
+        : Categorie::findById(Flight::app()->get('db'), $categoryId);
+
+    if (!$category) {
+        renderNotFoundPage();
+        return;
+    }
+
+    renderCategoryForm('Modifier la catégorie', $category, (int) $categoryId);
+});
+
+Flight::route('POST /categories/@id/modifier', function ($id) {
+    requireRole(['administrateur', 'gestionnaire']);
+    $categoryId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $values = categoryFormValues();
+    $database = Flight::app()->get('db');
+    $category = $categoryId === false ? null : Categorie::findById($database, $categoryId);
+
+    if (!$category) {
+        renderNotFoundPage();
+        return;
+    }
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderCategoryForm(
+            'Modifier la catégorie',
+            $values,
+            (int) $categoryId,
+            'Le formulaire a expiré. Veuillez réessayer.'
+        );
+        return;
+    }
+    if ($values['nom'] === '' || strlen($values['nom']) > 100) {
+        Flight::app()->response()->status(422);
+        renderCategoryForm(
+            'Modifier la catégorie',
+            $values,
+            (int) $categoryId,
+            'Le nom est obligatoire et ne peut pas dépasser 100 caractères.'
+        );
+        return;
+    }
+    if (Categorie::nameExists($database, $values['nom'], (int) $categoryId)) {
+        Flight::app()->response()->status(422);
+        renderCategoryForm(
+            'Modifier la catégorie',
+            $values,
+            (int) $categoryId,
+            'Cette catégorie existe déjà.'
+        );
+        return;
+    }
+
+    Categorie::update($database, (int) $categoryId, $values['nom']);
+    $_SESSION['flash_message'] = 'La catégorie a été modifiée.';
+    Flight::redirect('/categories/' . (int) $categoryId);
+});
+
+Flight::route('POST /categories/@id/supprimer', function ($id) {
+    requireRole(['administrateur', 'gestionnaire']);
+    $categoryId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($categoryId === false) {
+        renderNotFoundPage();
+        return;
+    }
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        $error = 'Le formulaire a expiré. Veuillez réessayer.';
+    } else {
+        $error = null;
+    }
+
+    $database = Flight::app()->get('db');
+    $category = Categorie::findById($database, (int) $categoryId);
+    if (!$category) {
+        renderNotFoundPage();
+        return;
+    }
+    if ($error === null && !Categorie::deleteIfUnused($database, (int) $categoryId)) {
+        Flight::app()->response()->status(409);
+        $error = 'Cette catégorie contient des produits et ne peut pas être supprimée.';
+    }
+    if ($error !== null) {
+        renderPage('categories/show.php', 'Catégorie', 'main', [
+            'category' => $category,
+            'categoryProducts' => Categorie::products($database, (int) $categoryId),
+            'error' => $error,
+        ]);
+        return;
+    }
+
+    $_SESSION['flash_message'] = 'La catégorie a été supprimée.';
+    Flight::redirect('/categories');
+});
+
+Flight::route('GET /categories/@id', function ($id) {
+    requireRole(['administrateur', 'gestionnaire']);
+    $categoryId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $database = Flight::app()->get('db');
+    $category = $categoryId === false ? null : Categorie::findById($database, $categoryId);
+
+    if (!$category) {
+        renderNotFoundPage();
+        return;
+    }
+
+    renderPage('categories/show.php', 'Catégorie', 'main', [
+        'category' => $category,
+        'categoryProducts' => Categorie::products($database, (int) $categoryId),
+    ]);
+});
+
+Flight::route('GET /produits', function () {
+    $user = currentUser();
+    $canManage = $user !== null && in_array(
+        $user['role'],
+        ['administrateur', 'gestionnaire'],
+        true
+    );
+
+    $search = $_GET['q'] ?? '';
+    $search = is_string($search) ? trim($search) : '';
+    $categoryValue = $_GET['categorie'] ?? '';
+    $categoryId = is_string($categoryValue)
+        ? filter_var($categoryValue, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]])
+        : false;
+    $categoryId = $categoryId === false ? null : (int) $categoryId;
+    $status = $_GET['etat'] ?? '';
+    $status = $canManage && is_string($status) && in_array($status, ['actif', 'inactif'], true)
+        ? $status
+        : '';
+    $allowedSorts = ['nom', 'categorie', 'prix', 'actif'];
+    $sort = $_GET['tri'] ?? 'nom';
+    $sort = is_string($sort) && in_array($sort, $allowedSorts, true) ? $sort : 'nom';
+    $direction = $_GET['ordre'] ?? 'asc';
+    $direction = is_string($direction) && in_array($direction, ['asc', 'desc'], true)
+        ? $direction
+        : 'asc';
+
+    $database = Flight::app()->get('db');
+    $result = Produit::paginate(
+        $database,
+        $search,
+        $categoryId,
+        $status,
+        $sort,
+        $direction,
+        catalogueRequestedPage(),
+        $canManage
+    );
+    $query = [
+        'q' => $search,
+        'categorie' => $categoryId ?? '',
+        'etat' => $status,
+        'tri' => $sort,
+        'ordre' => $direction,
+    ];
+    $sortLinks = [];
+    foreach ($allowedSorts as $sortKey) {
+        $sortLinks[$sortKey] = '/produits?' . http_build_query([
+            ...$query,
+            'tri' => $sortKey,
+            'ordre' => $sort === $sortKey && $direction === 'asc' ? 'desc' : 'asc',
+        ]);
+    }
+
+    renderPage('produits/index.php', 'Voyages', 'main', [
+        'products' => $result['products'],
+        'categories' => Categorie::all($database),
+        'search' => $search,
+        'selectedCategoryId' => $categoryId,
+        'productStatus' => $status,
+        'sort' => $sort,
+        'direction' => $direction,
+        'sortLinks' => $sortLinks,
+        'total' => $result['total'],
+        'page' => $result['page'],
+        'totalPages' => $result['totalPages'],
+        'previousUrl' => $result['page'] > 1
+            ? cataloguePaginationUrl('/produits', $query, $result['page'] - 1)
+            : null,
+        'nextUrl' => $result['page'] < $result['totalPages']
+            ? cataloguePaginationUrl('/produits', $query, $result['page'] + 1)
+            : null,
+        'canManageCatalog' => $canManage,
+    ]);
+});
+
+Flight::route('GET /produits/nouveau', function () {
+    requireRole(['administrateur', 'gestionnaire']);
+    renderProductForm('Nouveau voyage', [
+        'nom' => '',
+        'description' => '',
+        'prix' => '',
+        'categorie_id' => '',
+        'date_depart' => '',
+        'places_totales' => '',
+        'actif' => '1',
+    ], Categorie::all(Flight::app()->get('db')));
+});
+
+Flight::route('POST /produits', function () {
+    requireRole(['administrateur', 'gestionnaire']);
+    $database = Flight::app()->get('db');
+    $values = productFormValues();
+    $categories = Categorie::all($database);
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderProductForm(
+            'Nouveau voyage',
+            $values,
+            $categories,
+            null,
+            'Le formulaire a expiré. Veuillez réessayer.'
+        );
+        return;
+    }
+    $error = validateProductForm($database, $values);
+    if ($error !== null) {
+        Flight::app()->response()->status(422);
+        renderProductForm('Nouveau voyage', $values, $categories, null, $error);
+        return;
+    }
+
+    $values['categorie_id'] = (int) $values['categorie_id'];
+    $values['prix'] = (int) $values['prix'];
+    $values['actif'] = (int) $values['actif'];
+    $productId = Produit::create($database, $values);
+    $_SESSION['flash_message'] = 'Le service a été créé.';
+    Flight::redirect('/produits/' . $productId);
+});
+
+Flight::route('GET /produits/@id', function ($id) {
+    $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $user = currentUser();
+    $canManage = $user !== null && in_array(
+        $user['role'],
+        ['administrateur', 'gestionnaire'],
+        true
+    );
+    $product = $productId === false
+        ? null
+        : Produit::findById(Flight::app()->get('db'), $productId);
+    if (!$product || !$canManage && !(int) $product['actif']) {
+        renderNotFoundPage();
+        return;
+    }
+
+    renderPage('produits/show.php', 'Voyage', 'main', [
+        'product' => $product,
+        'canManageCatalog' => $canManage,
+        'orderLineCount' => Produit::orderLineCount(
+            Flight::app()->get('db'),
+            (int) $productId
+        ),
+    ]);
+});
+
+Flight::route('GET /produits/@id/modifier', function ($id) {
+    requireRole(['administrateur', 'gestionnaire']);
+    $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $database = Flight::app()->get('db');
+    $product = $productId === false ? null : Produit::findById($database, $productId);
+    if (!$product) {
+        renderNotFoundPage();
+        return;
+    }
+
+    renderProductForm(
+        'Modifier le voyage',
+        [
+            'nom' => $product['nom'],
+            'description' => $product['description'] ?? '',
+            'prix' => (string) $product['prix'],
+            'categorie_id' => (string) $product['categorie_id'],
+            'date_depart' => str_replace(' ', 'T', substr($product['date_depart'], 0, 16)),
+            'places_totales' => (string) $product['places_totales'],
+            'actif' => (string) $product['actif'],
+        ],
+        Categorie::all($database),
+        (int) $productId
+    );
+});
+
+Flight::route('POST /produits/@id/modifier', function ($id) {
+    requireRole(['administrateur', 'gestionnaire']);
+    $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $database = Flight::app()->get('db');
+    $product = $productId === false ? null : Produit::findById($database, $productId);
+    if (!$product) {
+        renderNotFoundPage();
+        return;
+    }
+    $values = productFormValues();
+    $categories = Categorie::all($database);
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderProductForm(
+            'Modifier le voyage',
+            $values,
+            $categories,
+            (int) $productId,
+            'Le formulaire a expiré. Veuillez réessayer.'
+        );
+        return;
+    }
+    $error = validateProductForm($database, $values, (int) $productId);
+    if ($error !== null) {
+        Flight::app()->response()->status(422);
+        renderProductForm('Modifier le voyage', $values, $categories, (int) $productId, $error);
+        return;
+    }
+
+    $values['categorie_id'] = (int) $values['categorie_id'];
+    $values['prix'] = (int) $values['prix'];
+    $values['actif'] = (int) $values['actif'];
+    Produit::update($database, (int) $productId, $values);
+    $_SESSION['flash_message'] = 'Le service a été modifié.';
+    Flight::redirect('/produits/' . (int) $productId);
+});
+
+Flight::route('POST /produits/@id/etat', function ($id) {
+    requireRole(['administrateur', 'gestionnaire']);
+    $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $activeValue = $_POST['actif'] ?? '';
+    if ($productId === false || !is_string($activeValue) || !in_array($activeValue, ['0', '1'], true)) {
+        renderNotFoundPage();
+        return;
+    }
+    $database = Flight::app()->get('db');
+    $product = Produit::findById($database, (int) $productId);
+    if (!$product) {
+        renderNotFoundPage();
+        return;
+    }
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('produits/show.php', 'Voyage', 'main', [
+            'product' => $product,
+            'canManageCatalog' => true,
+            'orderLineCount' => Produit::orderLineCount($database, (int) $productId),
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
+        return;
+    }
+
+    if (!Produit::setActive($database, (int) $productId, (int) $activeValue)) {
+        renderNotFoundPage();
+        return;
+    }
+    $_SESSION['flash_message'] = $activeValue === '1' ? 'Le service a été réactivé.' : 'Le service a été désactivé.';
+    Flight::redirect('/produits/' . (int) $productId);
+});
+
+Flight::route('POST /produits/@id/supprimer', function ($id) {
+    requireRole(['administrateur', 'gestionnaire']);
+    $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    if ($productId === false) {
+        renderNotFoundPage();
+        return;
+    }
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        $error = 'Le formulaire a expiré. Veuillez réessayer.';
+    } else {
+        $error = null;
+    }
+
+    $database = Flight::app()->get('db');
+    $product = Produit::findById($database, (int) $productId);
+    if (!$product) {
+        renderNotFoundPage();
+        return;
+    }
+    if ($error === null && !Produit::deleteIfUnused($database, (int) $productId)) {
+        Flight::app()->response()->status(409);
+        $error = 'Ce service est utilisé dans une commande. Désactivez-le plutôt que de le supprimer.';
+    }
+    if ($error !== null) {
+        renderPage('produits/show.php', 'Voyage', 'main', [
+            'product' => $product,
+            'canManageCatalog' => true,
+            'orderLineCount' => Produit::orderLineCount($database, (int) $productId),
+            'error' => $error,
+        ]);
+        return;
+    }
+
+    $_SESSION['flash_message'] = 'Le service a été supprimé.';
+    Flight::redirect('/produits');
+});
