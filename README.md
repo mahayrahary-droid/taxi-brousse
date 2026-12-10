@@ -20,7 +20,11 @@ php -S 127.0.0.1:8000 -t public
 
 Ouvrir ensuite <http://127.0.0.1:8000>. Le point d'entrée est `public/index.php`.
 
+Le test ciblé des réservations et de la migration SQLite s'exécute avec `php tests/seat_reservations.php`.
+
 Le seeder ajoute les données de démonstration et crée, si nécessaire, les comptes administrateur, gestionnaire et utilisateur. Il génère leurs mots de passe aléatoirement et les affiche une seule fois dans le terminal lors de la création. Les comptes existants ne sont pas modifiés. Ce sont des comptes de développement local, à ne pas utiliser en production.
+
+Il fournit aussi 250 clients fictifs, 60 départs (passés et à venir) et 480 réservations variées. Il peut être relancé sans dupliquer ces données.
 
 Bootstrap 5.3.3 et les styles de l’application sont servis localement depuis `public/css/` ; l’interface ne dépend pas d’un CDN.
 
@@ -40,19 +44,19 @@ Chaque compte ayant le rôle `utilisateur` reçoit automatiquement une fiche cli
 
 ## Permissions
 
-Les règles ci-dessous sont validées comme base de conception. Les contrôles côté serveur des futurs modules de catalogue, trajets, réservations et billets seront ajoutés et testés lorsque leurs routes existeront.
+Les contrôles de rôles sont exécutés côté serveur. Les visiteurs peuvent consulter les départs disponibles; un compte connecté peut réserver pour lui-même, tandis que les gestionnaires et administrateurs peuvent réserver pour tout client.
 
 | Action | Visiteur | Utilisateur | Gestionnaire | Administrateur |
 |---|---|---|---|---|
 | Consulter et modifier son profil personnel | Non | Oui | Oui | Oui |
 | Après connexion | — | Accueil `/` (provisoire) | Tableau de bord | Tableau de bord |
-| Consulter le catalogue et les trajets publiés | Oui | Oui | Oui | Oui |
-| Gérer le catalogue, les véhicules, les sièges et les trajets | Non | Non | Oui | Oui |
+| Consulter les voyages et places disponibles | Oui | Oui | Oui | Oui |
+| Gérer les voyages (départ, capacité, tarif) | Non | Non | Oui | Oui |
 | Consulter les clients | Non | Non | Tous | Tous |
-| Créer une réservation | Non | Pour soi-même | Pour un client | Pour un client |
+| Créer une réservation et choisir les sièges | Non | Pour soi-même | Pour un client | Pour un client |
 | Consulter les réservations | Non | Les siennes | Toutes | Toutes |
-| Modifier une réservation confirmée | Non | Non | Annuler et recréer | Annuler et recréer |
-| Annuler une réservation | Non | Non | Oui | Oui |
+| Modifier une réservation en attente | Non | Les siennes | Toutes | Toutes |
+| Confirmer ou annuler une réservation | Non | Non | Oui | Oui |
 | Consulter ou imprimer un billet | Non | Ses billets | Tous | Tous |
 | Gérer les comptes | Non | Non | Non | Oui |
 | Modifier le rôle d'un compte existant | Non | Non | Non | Non |
@@ -60,7 +64,7 @@ Les règles ci-dessous sont validées comme base de conception. Les contrôles c
 
 En attendant la création de la page de recherche `/trajets`, un compte `utilisateur` est redirigé vers l'accueil `/` après connexion. Il n'a pas de tableau de bord et ne peut pas accéder à `/dashboard`.
 
-Une réservation est confirmée automatiquement. L'utilisateur ne peut ni modifier ni annuler une réservation confirmée; une correction doit être faite par un gestionnaire ou administrateur en annulant l'ancienne réservation et en en créant une nouvelle. Les suppressions de données liées à un historique doivent respecter les règles de conservation et privilégier la désactivation.
+Une réservation commence « en attente » et bloque immédiatement les sièges choisis. Un gestionnaire ou administrateur peut la confirmer ou l'annuler; l'annulation libère les sièges. Une réservation en attente ne peut être modifiée que pour son propre compte ou par un rôle de gestion. Les réservations confirmées ne sont pas modifiables; une correction se fait en annulant puis en recréant la réservation.
 
 ## Clients
 
@@ -68,20 +72,25 @@ Seuls les gestionnaires et administrateurs peuvent consulter et gérer les fiche
 
 Les gestionnaires et administrateurs peuvent consulter chaque fiche à l'adresse `/clients/{id}`, avec ses coordonnées et ses commandes avec lignes. Les pages affichent des états vides et des retours de succès ou d'erreur ; les soumissions montrent un état de chargement et empêchent le double envoi. Une page 404 est affichée pour une route inconnue ou un identifiant client non accessible.
 
-## Note de recherche — tableau de bord provisoire et accessibilité
+## Voyages et réservations
+
+Chaque produit du catalogue représente un départ concret : itinéraire, date/heure, tarif et capacité en places. Les places portent un numéro de siège de 1 à la capacité. Les départs passés et les sièges déjà attribués ne peuvent pas être réservés; le serveur revérifie la disponibilité au moment de l'enregistrement et la base impose l'unicité d'un siège actif pour un départ.
+
+Les utilisateurs ordinaires créent et consultent leurs propres réservations liées à leur fiche client. Les gestionnaires et administrateurs peuvent consulter, créer et gérer les réservations de tous les clients. La réservation conserve le prix unitaire au moment de l'enregistrement; le total affiché est le nombre de sièges multiplié par ce prix. Aucun paiement n'étant enregistré, ce total n'est pas présenté comme une recette encaissée.
+
+Une migration ajoute aux départs existants une date et une capacité par défaut non réservable, puis attribue des numéros de siège aux réservations actives déjà enregistrées sans écraser les données. Pour chaque réservation existante, la capacité minimale devient le nombre de places déjà engagées; le personnel doit vérifier et corriger la capacité réelle avant d'ouvrir ce départ à la vente.
+
+## Note de recherche — tableau de bord et accessibilité
 
 ### Indicateurs et graphique
 
-- Le seul indicateur actuellement affiché est le nombre réel de fiches de la table `clients`, calculé par une requête SQL agrégée.
-- Les indicateurs de trajets, réservations confirmées, billets valides, places disponibles et véhicules actifs attendent les tables et règles métier validées.
-- Les recettes attendent la définition de la règle des paiements réellement encaissés et les données de paiement ; elles ne sont pas estimées à partir des commandes.
-- Le graphique validé est le nombre de réservations par jour sur les sept derniers jours ; il n'est pas encore implémenté, car aucune table de réservations ni date de réservation n'est disponible.
-- Datawrapper explique la représentation de catégories par des barres ; la forme finale du graphique hebdomadaire reste à confirmer lors de son implémentation. Source : [Datawrapper Docs — bar chart](https://www.datawrapper.de/docs/how-to-create-a-bar-chart), consultée le 8 décembre 2026.
+- Le tableau de bord compte les clients, les réservations créées aujourd'hui et celles en attente, et présente la valeur des réservations confirmées. La valeur est le montant commandé, pas un montant encaissé; les paiements ne sont pas modélisés.
+- Un graphique en barres compare le nombre de réservations créées par jour sur les sept derniers jours. Datawrapper décrit l'usage des barres pour comparer des catégories; source : [Datawrapper Docs — bar chart](https://www.datawrapper.de/docs/how-to-create-a-bar-chart), consultée le 8 décembre 2026.
 
 ### Accessibilité
 
 - WAI/WCAG 2.2 demande un contraste minimal de 4.5:1 pour le texte courant et de 3:1 pour le grand texte ; les couleurs atténuées insuffisamment contrastées ont été assombries.
 - Le critère 1.4.11 demande 3:1 pour les limites visibles des contrôles et les graphiques essentiels ; les bordures de champs et composants actuels ont été vérifiés et corrigés au besoin.
 - Le critère 2.5.8 fixe une cible minimale de 24 × 24 pixels CSS, sauf exceptions ; les contrôles partagés ont été vérifiés et les liens publics agrandis.
-- Le critère 1.4.4 demande que le texte puisse être agrandi jusqu'à 200 % sans perte ; les vues concernées et la mise en page responsive ont été vérifiées. L'accessibilité du futur graphique restera à tester.
+- Le critère 1.4.4 demande que le texte puisse être agrandi jusqu'à 200 % sans perte ; les vues concernées et la mise en page responsive ont été vérifiées. Le graphique expose également les nombres et dates en texte; un test navigateur avec lecteur d'écran reste à réaliser.
 - Sources : [WAI — Contrast Minimum](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum), [WAI — Non-text Contrast](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast), [WAI — Target Size (Minimum)](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum), [WAI — Resize Text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text), consultées le 8 décembre 2026.

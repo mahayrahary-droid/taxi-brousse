@@ -5,9 +5,9 @@
 ## Contexte et choix du binôme
 
 - [x] Retenir le taxi-brousse comme contexte métier.
-- [ ] Valider ensemble le périmètre : gestion des clients, des services de transport et des commandes/réservations.
+- [x] Retenir pour le niveau 2 le périmètre clients, catégories, produits/services et commandes avec lignes.
 - [ ] Justifier les choix d'outils et de bibliothèques dans la note de recherche.
-- [ ] Signaler dans la documentation les décisions encore ouvertes et les fonctionnalités non réalisées.
+- [x] Signaler dans la documentation les décisions encore ouvertes et les fonctionnalités non réalisées.
 
 **Socle technique retenu :** Flight PHP, PHP, SQLite, HTML, CSS et Bootstrap 5.3.3. Le projet est déjà initialisé avec Flight et SQLite.
 
@@ -17,24 +17,25 @@ Les noms ci-dessous reprennent ceux utilisés dans la répartition initiale du p
 
 | Responsable | Chantier principal | Tâches du todo |
 |---|---|---|
-| **Mikoja** | Comptes, sécurité et pilotage | Authentification et rôles ; profil ; tableau de bord ; préparation du schéma SQL et des données de démonstration après validation commune. |
-| **mahayrahary-droid** | Fonctionnalités métier | Routes et pages ; gestion des clients, catégories, services et commandes ; recherche, filtres, pagination et détails. |
+| **Mikoja (ETU 3923)** | Comptes, sécurité et pilotage | Authentification et rôles ; gestion des comptes ; profil ; tableau de bord. |
+| **mahayrahary-droid (ETU 4128)** | Fonctionnalités métier et données | Routes et pages clients ; recherche, filtres, pagination et détails ; schéma, migration et seeder des catégories, produits, commandes et lignes. |
 | **Ensemble** | Conception, intégration et rendu | Périmètre, matrice des permissions, validation du modèle de données, maquettes, note de recherche, tests croisés, documentation et démonstration. |
 
 ### Ordre de travail et points de passage
 
 1. **Conception commune :** valider le périmètre, compléter la matrice des permissions, choisir les règles métier et approuver le modèle de données avant de développer les modules.
-2. **Travail en parallèle :** Mikoja avance sur les comptes et le tableau de bord ; mahayrahary-droid développe les écrans métier en s'appuyant sur le modèle validé. Mikoja prépare le schéma et le jeu de données convenus.
+2. **Travail en parallèle :** Mikoja avance sur les comptes, les permissions et le tableau de bord ; mahayrahary-droid prend en charge les écrans métier et le modèle de données. Le binôme valide ensemble les règles de commande, les suppressions liées et les cas de test avant intégration.
 3. **Intégration :** réunir les changements régulièrement, vérifier les droits côté serveur et tester ensemble les parcours complets. Chaque membre relit et teste le travail de l'autre.
 4. **Finalisation commune :** terminer les recherches et les sources, mettre à jour le README, préparer la démonstration et s'assurer que chacun peut présenter toutes les parties.
 
-- [ ] Se répartir les tâches et convenir de petites étapes de livraison avec l'autre membre.
+- [x] Répartir les principaux chantiers entre les deux membres.
+- [ ] Convenir de petites étapes de livraison avec l'autre membre.
 - [ ] Faire relire et tester chaque fonctionnalité par le partenaire avant de la considérer terminée.
 - [ ] Partager les décisions, blocages et éléments non résolus ; aucun chantier ne doit rester connu d'un seul membre.
 
 ## Niveau 1 — Socle
 
-### Authentification et rôles — Mikoja
+### Authentification et rôles — Mikoja (ETU 3923)
 
 - [x] Inscription, connexion et déconnexion.
 - [x] Stockage des mots de passe avec `password_hash()` et vérification avec `password_verify()`.
@@ -71,7 +72,9 @@ Inscription publique : elle crée uniquement un compte `utilisateur`. Le rôle e
 
 En attendant la création de la page de recherche `/trajets`, un compte `utilisateur` est redirigé vers l'accueil `/` après connexion. Il n'a pas de tableau de bord et ne peut pas accéder à `/dashboard`.
 
-### Navigation et gestion des clients — mahayrahary-droid
+Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pistes métier futures, pas des fonctions du niveau 2 actuellement implémentées. Le binôme doit confirmer leur maintien dans le périmètre avant d'ajouter ces entités.
+
+### Navigation et gestion des clients — mahayrahary-droid (ETU 4128)
 
 - [x] Définir une route claire par écran et afficher une page 404 pour une adresse inconnue.
 - [x] Créer la liste des clients avec pagination, tri, recherche et filtres.
@@ -82,54 +85,78 @@ En attendant la création de la page de recherche `/trajets`, un compte `utilisa
 
 ## Niveau 2 — Application complète
 
-### Services et commandes — mahayrahary-droid
+### Catégories et produits/services — mahayrahary-droid (ETU 4128)
 
-- [ ] Gérer les catégories et les services de transport (liste, détail, création, modification et suppression).
-- [ ] Gérer les commandes/réservations et leurs lignes, reliées à un client et à un ou plusieurs services.
-- [x] Afficher les commandes et leurs lignes dans la fiche client en évitant les requêtes répétées de type N+1.
-- [ ] Ajouter pagination, tri, recherche et filtres utiles aux listes de clients, services et commandes.
-- [ ] Valider les formulaires côté serveur, éviter les doubles soumissions et afficher les erreurs sans détails techniques.
-- [ ] Demander confirmation avant une suppression et définir le comportement des données liées.
+- [x] Ajouter les tables `categories` et `produits` au schéma SQLite avec clés étrangères et contraintes.
+- [x] Choisir la capacité par départ plutôt qu'un stock générique; un produit correspond à un départ daté et un siège numéroté.
+- [x] Modéliser chaque produit comme un départ daté avec un prix, une capacité et des places numérotées.
+- [x] Créer les routes et écrans de liste, détail, création, modification et désactivation des catégories et voyages.
+- [x] Appliquer les permissions côté serveur : consultation des départs disponibles et gestion du catalogue réservée aux gestionnaires et administrateurs.
+- [x] Prévoir les états vides, erreurs, succès et chargement; valider les formulaires côté serveur et empêcher le double envoi.
+- [x] Afficher les places restantes; exclure les sièges occupés et les départs passés du formulaire de réservation.
 
-### Tableau de bord et profil — Mikoja ; interface — ensemble
+### Commandes et lignes — mahayrahary-droid (ETU 4128)
+
+- [x] Ajouter les tables `commandes` et `lignes_commande` avec les clés étrangères et contraintes de quantité/prix.
+- [x] Afficher les commandes et leurs lignes dans la fiche client avec une requête jointe (éviter le problème N+1).
+- [x] Créer une réservation avec sélection de sièges pour un ou plusieurs départs.
+- [x] Copier le prix du voyage dans `lignes_commande.prix_unitaire` à la réservation.
+- [x] Calculer le total comme la somme de `quantite × prix_unitaire`; conserver le prix historique même si le tarif du voyage change.
+- [x] Utiliser les statuts `en_attente`, `confirmee` et `annulee`; proposer les actions de confirmation et d'annulation aux gestionnaires et administrateurs.
+- [x] Créer les listes et détails de réservation avec recherche, tri, pagination et filtres.
+- [x] Appliquer les permissions côté serveur : un utilisateur ordinaire ne peut consulter et modifier que ses propres réservations.
+- [x] Une réservation en attente bloque immédiatement ses sièges; l'annulation les libère; une réservation confirmée ne peut pas être modifiée.
+- [x] Empêcher toute double attribution d'un siège actif pour un même départ, y compris si deux réservations concurrentes ciblent ce siège.
+
+### Fonctions transversales du niveau 2 — mahayrahary-droid et Mikoja
+
+- [x] Terminer la liste clients avec recherche, tri serveur, filtres « avec/sans commandes », pagination et paramètres conservés dans l'URL.
+- [x] Créer et modifier les clients avec validation serveur; afficher les erreurs, conserver la saisie et éviter le double envoi.
+- [x] Confirmer la suppression d'un client non lié; conserver ses commandes avec `client_id = NULL` et empêcher la suppression d'une fiche liée à un compte utilisateur.
+- [x] Étendre recherche, tri, pagination et filtres aux catégories, voyages et réservations.
+- [x] Tester avec SQLite la migration, les sièges en conflit, l'annulation/libération, le prix historique et les transitions de statut.
+- [x] Effectuer un essai navigateur isolé de connexion, liste des voyages, réservation d'un siège, détail et page 404.
+- [ ] Effectuer les essais croisés des permissions, formulaires et parcours complets avec le binôme.
+
+### Tableau de bord et profil — Mikoja (ETU 3923)
 
 - [x] Afficher le nombre réel de clients enregistrés, calculé depuis la table `clients`.
-- [ ] Ajouter les indicateurs validés de trajets, réservations, billets, places disponibles et véhicules actifs après la création des tables et règles métier correspondantes.
-- [ ] Définir la règle d'encaissement avec le binôme, puis afficher les recettes du jour, du mois et d'une période choisie depuis les paiements réellement encaissés.
-- [ ] Ajouter le graphique validé du nombre de réservations par jour sur les sept derniers jours, après la création du module de réservation.
-- [x] Permettre à l'utilisateur de modifier son profil et son mot de passe.
-- [x] Demander une vérification supplémentaire pour les changements sensibles.
-- [x] Conserver un menu adapté aux rôles et les états visuels de chargement, vide, erreur et succès sur les écrans traités.
-- [x] Vérifier l'accessibilité des contrastes, textes et zones tactiles du tableau de bord provisoire, du profil et de la navigation partagée.
+- [x] Valider les indicateurs métier : réservations du jour, réservations en attente et valeur des réservations confirmées; ne pas présenter la valeur comme encaissée.
+- [x] Implémenter les indicateurs et vérifier leur calcul dans les requêtes métier.
+- [x] Implémenter un graphique des réservations par jour sur sept jours, avec valeurs textuelles pour l'accessibilité.
+- [x] Permettre à chaque compte connecté de modifier son nom, son e-mail et son mot de passe depuis `/profile`.
+- [x] Demander le mot de passe actuel pour les changements sensibles; ignorer tout champ de rôle envoyé par le formulaire.
+- [x] Conserver un menu adapté aux rôles et des retours de chargement, succès, erreur et liste vide sur les écrans implémentés.
+- [x] Documenter les recommandations d'accessibilité vérifiées pour le tableau de bord provisoire, le profil et la navigation; noter que les mesures exactes de contraste restent à consigner.
 
 ## Niveau 3 — Avancé (si le temps le permet)
 
-- [ ] **Mikoja :** réinitialiser le mot de passe par e-mail.
+- [ ] **Mikoja (ETU 3923) :** réinitialiser le mot de passe par e-mail.
 - [ ] **Ensemble :** conserver un historique des changements importants.
-- [ ] **mahayrahary-droid :** ajouter une corbeille ou une suppression logique aux données métier.
-- [ ] **Mikoja :** ajouter un journal d'audit des actions sensibles.
+- [ ] **mahayrahary-droid (ETU 4128) :** ajouter une corbeille ou une suppression logique aux données métier.
+- [ ] **Mikoja (ETU 3923) :** ajouter un journal d'audit des actions sensibles.
 
 ## Données et base de données
 
-- [x] **Mikoja :** proposer les attributs, types, clés et contraintes des entités imposées :
+- [x] **mahayrahary-droid (ETU 4128) :** proposer les attributs, types, clés et contraintes des entités imposées :
   `User`, `Customer`, `Category`, `Product`, `Order` et `OrderLine`.
 - [ ] **Ensemble :** relire et valider le modèle de données proposé.
-- [x] **Mikoja :** adapter les noms au domaine et modéliser les relations : un client passe plusieurs commandes ; une commande contient plusieurs lignes ; chaque ligne concerne un service/produit.
+- [x] **mahayrahary-droid (ETU 4128) :** adapter les noms au domaine et modéliser les relations : un client passe plusieurs commandes ; une commande contient plusieurs lignes ; chaque ligne concerne un service/produit.
 - [x] **Ensemble :** créer automatiquement une fiche liée à chaque compte de rôle `utilisateur` ; la fiche peut avoir un téléphone non renseigné à l'inscription.
-- [x] **Mikoja :** produire le schéma relationnel et le script SQL de création à partir du modèle approuvé.
-- [x] **Mikoja :** ajouter un jeu de données de démonstration sans données personnelles réelles.
+- [x] **mahayrahary-droid (ETU 4128) :** produire le schéma relationnel et le script SQL de création à partir du modèle.
+- [x] **mahayrahary-droid (ETU 4128) :** ajouter le seeder `database/seed.php`; **ensemble :** vérifier les données de démonstration sans données personnelles réelles.
 - [ ] **Ensemble :** vérifier les contraintes d'intégrité et le comportement lorsqu'une donnée liée est supprimée.
 
-**Schéma actuel :** `utilisateurs`, `clients`, `categories`, `produits`, `commandes` et `lignes_commande`. Chaque compte de rôle `utilisateur` possède une fiche unique non supprimable tant que le compte existe. Les fiches sans compte peuvent être supprimées ; leurs commandes restent conservées avec un `client_id` à `NULL`.
+**Schéma actuel :** `utilisateurs`, `clients`, `categories`, `produits`, `commandes`, `lignes_commande` et `places_reservees`. Chaque produit est un départ programmé avec capacité et sièges numérotés. La migration attribue des places aux anciennes réservations en attente ou confirmées et fixe au minimum leur capacité déjà engagée; l'équipe doit vérifier la capacité réelle de ces départs migrés. Les sièges des réservations annulées sont conservés comme historique inactif et peuvent être réattribués.
 
 ## Recherche, conception et sources
 
 Répondre à **chaque piste en 3 à 5 lignes** dans une note de recherche. Citer au moins une source fiable par réponse et justifier chaque choix technique. Toute valeur chiffrée doit être accompagnée de sa source.
 
-- [ ] **Mikoja :** authentification (mots de passe, session ou jeton) et autorisation. Sources : [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [documentation PHP sur les sessions](https://www.php.net/manual/fr/book.session.php), [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
-- [ ] **mahayrahary-droid :** routes, pages introuvables, pagination, tri, filtres, problème N+1 et identifiant inexistant. Sources : [documentation Flight PHP](https://docs.flightphp.com/), [SQLite — SELECT et LIMIT](https://www.sqlite.org/lang_select.html), [MDN — codes de statut HTTP](https://developer.mozilla.org/fr/docs/Web/HTTP/Status).
-- [ ] **mahayrahary-droid :** validation des formulaires, double envoi, suppression et données liées. Sources : [MDN — validation des formulaires](https://developer.mozilla.org/fr/docs/Learn_web_development/Extensions/Forms/Form_validation), [SQLite — contraintes](https://www.sqlite.org/lang_createtable.html).
-- [ ] **Mikoja :** rechercher et justifier un graphique adapté aux réservations par jour. Source consultée : [Datawrapper Docs — bar chart](https://www.datawrapper.de/docs/how-to-create-a-bar-chart). Note initiale et date de consultation dans le README ; choix final à confirmer lors de l'implémentation.
+- [ ] **Mikoja (ETU 3923) :** compléter la recherche sur authentification (mots de passe, session ou jeton) et autorisation. Sources : [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html), [documentation PHP sur les sessions](https://www.php.net/manual/fr/book.session.php), [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html).
+- [ ] **mahayrahary-droid (ETU 4128) :** documenter routes, 404, pagination, tri, filtres, N+1, sièges réservés et identifiant inexistant. Sources : [documentation Flight PHP](https://docs.flightphp.com/), [SQLite — SELECT et LIMIT](https://www.sqlite.org/lang_select.html), [MDN — codes de statut HTTP](https://developer.mozilla.org/fr/docs/Web/HTTP/Status).
+- [ ] **mahayrahary-droid (ETU 4128) :** compléter la recherche sur validation des formulaires, double envoi, suppression et données liées. Sources : [MDN — validation des formulaires](https://developer.mozilla.org/fr/docs/Learn_web_development/Extensions/Forms/Form_validation), [SQLite — contraintes](https://www.sqlite.org/lang_createtable.html).
+- [x] **Mikoja (ETU 3923) :** choisir un graphique en barres pour comparer les réservations quotidiennes. Source consultée : [Datawrapper Docs — bar chart](https://www.datawrapper.de/docs/how-to-create-a-bar-chart). Le README précise que la valeur confirmée est un montant commandé et non un encaissement.
 - [ ] **Ensemble :** persona, parcours utilisateur, menu, tri par cartes, charte graphique, grille et typographie. Sources : [Nielsen Norman Group](https://www.nngroup.com/articles/), [Material Design — Layout](https://m3.material.io/foundations/layout/understanding-layout/overview).
 - [x] **Ensemble :** accessibilité, contraste et taille des zones tactiles du tableau de bord provisoire, du profil et de la navigation partagée, avec recommandations sourcées. L'accessibilité du futur graphique reste à vérifier. Sources : [WCAG 2.2](https://www.w3.org/TR/WCAG22/), [WAI — Understanding WCAG](https://www.w3.org/WAI/WCAG22/Understanding/). Note et date de consultation dans le README.
 - [ ] **Ensemble :** design system, états des composants, outils de maquette et tests avec peu d'utilisateurs. Sources : [Material Design](https://m3.material.io/), [Nielsen Norman Group — Usability Testing](https://www.nngroup.com/articles/usability-testing-101/).
@@ -138,7 +165,7 @@ Répondre à **chaque piste en 3 à 5 lignes** dans une note de recherche. Citer
 ## Livrables et démonstration
 
 - [ ] **Ensemble :** dépôt Git à jour avec un README d'installation et d'utilisation.
-- [x] **Mikoja :** script SQL du schéma ; **ensemble :** seeder des comptes et données de démonstration et vérification.
+- [x] **mahayrahary-droid :** script SQL du schéma ; **ensemble :** seeder des comptes et données de démonstration et vérification avec `database/seed.php`.
 - [ ] **Ensemble :** maquettes, application fonctionnelle correspondant au niveau annoncé et note de recherche sourcée.
 - [ ] **Ensemble :** démonstration — s'inscrire, créer un client et une commande, filtrer une liste, tenter une action interdite, supprimer avec confirmation et consulter le tableau de bord.
 - [ ] **Ensemble :** préparer les deux membres à présenter l'ensemble du projet et ses limites.
@@ -146,11 +173,13 @@ Répondre à **chaque piste en 3 à 5 lignes** dans une note de recherche. Citer
 ## Avancement constaté
 
 - [x] Projet initialisé avec Flight PHP et SQLite.
-- [x] Inscription, connexion, déconnexion et base des rôles implémentées.
-- [x] Première version du tableau de bord et de l'interface créée.
-- [x] Liste et fiche client avec commandes liées, recherche, tri, filtres et pagination.
-- [ ] Formulaires CRUD des clients, catégories, services et commandes.
-- [ ] Maquettes, note de recherche et démonstration complète.
+- [x] Inscription, connexion, déconnexion, gestion des comptes et protections de rôles implémentées.
+- [x] Profil personnel avec modification des coordonnées et mot de passe; tableau de bord provisoire avec compteur de clients.
+- [x] Liste, fiche, création, modification et suppression confirmée des clients; liste avec recherche, tri, filtre et pagination.
+- [x] Schéma et données de démonstration pour clients, catégories, produits, commandes et lignes.
+- [x] Écrans de gestion des catégories et voyages; listes/détails/formulaires des réservations avec sièges numérotés.
+- [x] Tableau de bord avec indicateurs de réservation et graphique journalier.
+- [ ] Finaliser les essais navigateur, les maquettes, la note de recherche et la démonstration.
 
 ## Organisation Git et règles de travail
 

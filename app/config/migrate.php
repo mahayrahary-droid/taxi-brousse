@@ -29,6 +29,18 @@ function migrateDatabase(PDO $database, string $schemaPath): void
     }
     $database->exec($schema);
 
+    $productColumns = $database->query('PRAGMA table_info(produits)')->fetchAll(PDO::FETCH_ASSOC);
+    $existingProductColumns = array_column($productColumns, 'name');
+    if (!in_array('date_depart', $existingProductColumns, true)) {
+        $database->exec("ALTER TABLE produits ADD COLUMN date_depart TEXT NOT NULL DEFAULT ''");
+    }
+    if (!in_array('places_totales', $existingProductColumns, true)) {
+        $database->exec(
+            'ALTER TABLE produits
+             ADD COLUMN places_totales INTEGER NOT NULL DEFAULT 0 CHECK (places_totales >= 0)'
+        );
+    }
+
     $clientColumns = $database->query('PRAGMA table_info(clients)')->fetchAll(PDO::FETCH_ASSOC);
     $telephoneIsRequired = false;
     foreach ($clientColumns as $column) {
@@ -143,6 +155,75 @@ function migrateDatabase(PDO $database, string $schemaPath): void
     }
 
     $database->exec($schema);
+
+    $database->beginTransaction();
+    try {
+        $database->exec(
+            "UPDATE produits
+             SET places_totales = (
+                 SELECT COALESCE(SUM(CASE WHEN lc.quantite > 0 THEN lc.quantite ELSE 0 END), 0)
+                 FROM lignes_commande lc
+                 JOIN commandes co ON co.id = lc.commande_id
+                 WHERE lc.produit_id = produits.id
+                   AND co.statut IN ('en_attente', 'confirmee')
+             )
+             WHERE places_totales < (
+                 SELECT COALESCE(SUM(CASE WHEN lc.quantite > 0 THEN lc.quantite ELSE 0 END), 0)
+                 FROM lignes_commande lc
+                 JOIN commandes co ON co.id = lc.commande_id
+                 WHERE lc.produit_id = produits.id
+                   AND co.statut IN ('en_attente', 'confirmee')
+             )"
+        );
+        $unassignedLines = $database->query(
+            "SELECT lc.id, lc.produit_id,
+                    CASE WHEN lc.quantite > 0 THEN lc.quantite ELSE 0 END AS reservation_count,
+                    COUNT(pr.id) AS assigned_count
+             FROM lignes_commande lc
+             JOIN commandes co ON co.id = lc.commande_id
+             LEFT JOIN places_reservees pr
+               ON pr.ligne_commande_id = lc.id AND pr.active = 1
+             WHERE co.statut IN ('en_attente', 'confirmee')
+             GROUP BY lc.id
+             HAVING reservation_count > COUNT(pr.id)
+             ORDER BY co.id, lc.id"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $occupiedSeats = [];
+        foreach ($database->query(
+            'SELECT produit_id, numero_place FROM places_reservees WHERE active = 1'
+        )->fetchAll(PDO::FETCH_ASSOC) as $seat) {
+            $occupiedSeats[(int) $seat['produit_id']][(int) $seat['numero_place']] = true;
+        }
+        $insertSeat = $database->prepare(
+            'INSERT INTO places_reservees
+                (ligne_commande_id, produit_id, numero_place, active)
+             VALUES (:line_id, :product_id, :seat_number, 1)'
+        );
+        foreach ($unassignedLines as $line) {
+            $productId = (int) $line['produit_id'];
+            $seatNumber = 1;
+            $missingSeatCount = (int) $line['reservation_count'] - (int) $line['assigned_count'];
+            for ($count = 0; $count < $missingSeatCount; $count++) {
+                while (isset($occupiedSeats[$productId][$seatNumber])) {
+                    $seatNumber++;
+                }
+                $insertSeat->execute([
+                    'line_id' => (int) $line['id'],
+                    'product_id' => $productId,
+                    'seat_number' => $seatNumber,
+                ]);
+                $occupiedSeats[$productId][$seatNumber] = true;
+                $seatNumber++;
+            }
+        }
+
+        $database->commit();
+    } catch (Throwable $exception) {
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
+        throw $exception;
+    }
 
     $foreignKeyViolation = $database->query('PRAGMA foreign_key_check')->fetch(PDO::FETCH_ASSOC);
     if ($foreignKeyViolation !== false) {

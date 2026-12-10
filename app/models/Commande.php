@@ -1,0 +1,432 @@
+<?php
+
+class Commande
+{
+    private const PAGE_SIZE = 20;
+
+    public static function statuses(): array
+    {
+        return [
+            'en_attente' => 'En attente',
+            'confirmee' => 'Confirmée',
+            'annulee' => 'Annulée',
+        ];
+    }
+
+    public static function paginate(
+        PDO $database,
+        string $search,
+        string $status,
+        string $fromDate,
+        string $toDate,
+        string $sort,
+        string $direction,
+        int $requestedPage,
+        ?int $clientId = null
+    ): array {
+        $conditions = [];
+        $parameters = [];
+
+        if ($clientId !== null) {
+            $conditions[] = 'co.client_id = :client_id';
+            $parameters['client_id'] = $clientId;
+        }
+        if ($status !== '') {
+            $conditions[] = 'co.statut = :statut';
+            $parameters['statut'] = $status;
+        }
+        if ($fromDate !== '') {
+            $conditions[] = "date(co.date_commande) >= date(:date_from)";
+            $parameters['date_from'] = $fromDate;
+        }
+        if ($toDate !== '') {
+            $conditions[] = "date(co.date_commande) <= date(:date_to)";
+            $parameters['date_to'] = $toDate;
+        }
+        if ($search !== '') {
+            $escapedSearch = strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']);
+            $pattern = '%' . $escapedSearch . '%';
+            $conditions[] = "(
+                CAST(co.id AS TEXT) LIKE :order_id ESCAPE '!'
+                OR c.nom LIKE :client_name ESCAPE '!'
+                OR c.email LIKE :client_email ESCAPE '!'
+                OR EXISTS (
+                    SELECT 1
+                    FROM lignes_commande search_line
+                    JOIN produits search_product ON search_product.id = search_line.produit_id
+                    WHERE search_line.commande_id = co.id
+                      AND search_product.nom LIKE :product_name ESCAPE '!'
+                )
+            )";
+            $parameters['order_id'] = $pattern;
+            $parameters['client_name'] = $pattern;
+            $parameters['client_email'] = $pattern;
+            $parameters['product_name'] = $pattern;
+        }
+
+        $whereClause = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+        $count = $database->prepare(
+            'SELECT COUNT(*) FROM commandes co
+             LEFT JOIN clients c ON c.id = co.client_id' . $whereClause
+        );
+        $count->execute($parameters);
+        $total = (int) $count->fetchColumn();
+        $totalPages = max(1, (int) ceil($total / self::PAGE_SIZE));
+        $page = min(max(1, $requestedPage), $totalPages);
+        $offset = ($page - 1) * self::PAGE_SIZE;
+
+        $sortColumns = [
+            'date_commande' => 'co.date_commande',
+            'client' => 'c.nom COLLATE NOCASE',
+            'statut' => 'co.statut',
+            'total' => 'total',
+        ];
+        $sortColumn = $sortColumns[$sort] ?? $sortColumns['date_commande'];
+        $sortDirection = $direction === 'asc' ? 'ASC' : 'DESC';
+
+        $statement = $database->prepare(
+            'SELECT co.id, co.client_id, co.date_commande, co.statut,
+                    c.nom AS client_nom,
+                    COUNT(lc.id) AS nombre_lignes,
+                    COALESCE(SUM(lc.quantite * lc.prix_unitaire), 0) AS total
+             FROM commandes co
+             LEFT JOIN clients c ON c.id = co.client_id
+             LEFT JOIN lignes_commande lc ON lc.commande_id = co.id'
+            . $whereClause .
+            ' GROUP BY co.id
+              ORDER BY ' . $sortColumn . ' ' . $sortDirection . ', co.id DESC
+              LIMIT :limit OFFSET :offset'
+        );
+        foreach ($parameters as $name => $value) {
+            $statement->bindValue(':' . $name, $value, PDO::PARAM_STR);
+        }
+        $statement->bindValue(':limit', self::PAGE_SIZE, PDO::PARAM_INT);
+        $statement->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $statement->execute();
+
+        return [
+            'orders' => $statement->fetchAll(PDO::FETCH_ASSOC),
+            'total' => $total,
+            'page' => $page,
+            'totalPages' => $totalPages,
+        ];
+    }
+
+    public static function findById(PDO $database, int $id): ?array
+    {
+        $statement = $database->prepare(
+            'SELECT co.id, co.client_id, co.date_commande, co.statut,
+                    c.nom AS client_nom, c.email AS client_email,
+                    COALESCE(SUM(lc.quantite * lc.prix_unitaire), 0) AS total
+             FROM commandes co
+             LEFT JOIN clients c ON c.id = co.client_id
+             LEFT JOIN lignes_commande lc ON lc.commande_id = co.id
+             WHERE co.id = :id
+             GROUP BY co.id'
+        );
+        $statement->execute(['id' => $id]);
+        $order = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $order ?: null;
+    }
+
+    public static function lines(PDO $database, int $orderId): array
+    {
+        $statement = $database->prepare(
+            'SELECT lc.id, lc.produit_id, lc.quantite, lc.prix_unitaire,
+                    p.nom AS produit_nom, p.actif AS produit_actif,
+                    GROUP_CONCAT(pr.numero_place, \',\') AS places
+             FROM lignes_commande lc
+             JOIN produits p ON p.id = lc.produit_id
+             LEFT JOIN places_reservees pr ON pr.ligne_commande_id = lc.id
+             WHERE lc.commande_id = :commande_id
+             GROUP BY lc.id
+             ORDER BY p.nom COLLATE NOCASE, lc.id'
+        );
+        $statement->execute(['commande_id' => $orderId]);
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public static function createWithLines(PDO $database, int $clientId, array $lines): int
+    {
+        $database->beginTransaction();
+
+        try {
+            self::lockProducts($database, $lines);
+            self::rejectDuplicateProducts($lines);
+            $productPrices = self::activeProductPrices($database, $lines);
+            if (count($productPrices) !== count($lines)) {
+                throw new InvalidArgumentException(
+                    'Un ou plusieurs produits ne sont plus disponibles.'
+                );
+            }
+
+            $statement = $database->prepare(
+                'INSERT INTO commandes (client_id) VALUES (:client_id)'
+            );
+            $statement->execute(['client_id' => $clientId]);
+            $orderId = (int) $database->lastInsertId();
+
+            $lineStatement = $database->prepare(
+                'INSERT INTO lignes_commande
+                    (commande_id, produit_id, quantite, prix_unitaire)
+                 VALUES (:commande_id, :produit_id, :quantite, :prix_unitaire)'
+            );
+            foreach ($lines as $line) {
+                self::validateSeats($database, $line, null);
+            }
+
+            foreach ($lines as $line) {
+                $lineStatement->execute([
+                    'commande_id' => $orderId,
+                    'produit_id' => $line['produit_id'],
+                    'quantite' => $line['quantite'],
+                    'prix_unitaire' => $productPrices[$line['produit_id']],
+                ]);
+                $lineId = (int) $database->lastInsertId();
+                self::insertSeats($database, $lineId, (int) $line['produit_id'], $line['places']);
+            }
+
+            $database->commit();
+            return $orderId;
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public static function updatePendingLines(PDO $database, int $orderId, array $lines): void
+    {
+        $database->beginTransaction();
+
+        try {
+            self::lockProducts($database, $lines);
+            self::rejectDuplicateProducts($lines);
+            $statusStatement = $database->prepare(
+                'SELECT statut FROM commandes WHERE id = :id'
+            );
+            $statusStatement->execute(['id' => $orderId]);
+            if ($statusStatement->fetchColumn() !== 'en_attente') {
+                throw new DomainException('Seule une commande en attente peut être modifiée.');
+            }
+
+            $oldLinesStatement = $database->prepare(
+                'SELECT produit_id, prix_unitaire
+                 FROM lignes_commande WHERE commande_id = :commande_id'
+            );
+            $oldLinesStatement->execute(['commande_id' => $orderId]);
+            $oldPrices = [];
+            foreach ($oldLinesStatement->fetchAll(PDO::FETCH_ASSOC) as $oldLine) {
+                $oldPrices[(int) $oldLine['produit_id']] = (int) $oldLine['prix_unitaire'];
+            }
+
+            $currentPrices = self::activeProductPrices($database, $lines);
+            foreach ($lines as $line) {
+                $productId = $line['produit_id'];
+                if (!array_key_exists($productId, $oldPrices) && !array_key_exists($productId, $currentPrices)) {
+                    throw new InvalidArgumentException(
+                        'Un ou plusieurs produits ne sont plus disponibles.'
+                    );
+                }
+                self::validateSeats($database, $line, $orderId);
+            }
+
+            $deleteStatement = $database->prepare(
+                'DELETE FROM lignes_commande WHERE commande_id = :commande_id'
+            );
+            $deleteStatement->execute(['commande_id' => $orderId]);
+            $insertStatement = $database->prepare(
+                'INSERT INTO lignes_commande
+                    (commande_id, produit_id, quantite, prix_unitaire)
+                 VALUES (:commande_id, :produit_id, :quantite, :prix_unitaire)'
+            );
+
+            foreach ($lines as $line) {
+                $productId = $line['produit_id'];
+                $price = $oldPrices[$productId] ?? $currentPrices[$productId];
+                $insertStatement->execute([
+                    'commande_id' => $orderId,
+                    'produit_id' => $productId,
+                    'quantite' => $line['quantite'],
+                    'prix_unitaire' => $price,
+                ]);
+                $lineId = (int) $database->lastInsertId();
+                self::insertSeats($database, $lineId, (int) $productId, $line['places']);
+            }
+
+            $database->commit();
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public static function changeStatus(PDO $database, int $id, string $newStatus): bool
+    {
+        if (!in_array($newStatus, ['confirmee', 'annulee'], true)) {
+            return false;
+        }
+
+        $database->beginTransaction();
+        try {
+            $statement = $database->prepare(
+                "UPDATE commandes
+                 SET statut = :new_status
+                 WHERE id = :id
+                   AND (
+                       (statut = 'en_attente' AND :pending_status IN ('confirmee', 'annulee'))
+                       OR (statut = 'confirmee' AND :confirmed_status = 'annulee')
+                   )"
+            );
+            $statement->execute([
+                'new_status' => $newStatus,
+                'id' => $id,
+                'pending_status' => $newStatus,
+                'confirmed_status' => $newStatus,
+            ]);
+            if ($statement->rowCount() !== 1) {
+                $database->rollBack();
+                return false;
+            }
+
+            if ($newStatus === 'annulee') {
+                $releaseSeats = $database->prepare(
+                    'UPDATE places_reservees
+                     SET active = 0
+                     WHERE ligne_commande_id IN (
+                         SELECT id FROM lignes_commande WHERE commande_id = :commande_id
+                     )'
+                );
+                $releaseSeats->execute(['commande_id' => $id]);
+            }
+
+            $database->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    private static function activeProductPrices(PDO $database, array $lines): array
+    {
+        $productIds = array_values(array_unique(array_column($lines, 'produit_id')));
+        if (!$productIds) {
+            return [];
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($productIds), '?'));
+        $statement = $database->prepare(
+            "SELECT id, prix FROM produits
+             WHERE actif = 1 AND date_depart <> '' AND datetime(date_depart) >= datetime('now')
+               AND id IN (" . $placeholders . ')'
+        );
+        $statement->execute($productIds);
+
+        $prices = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $product) {
+            $prices[(int) $product['id']] = (int) $product['prix'];
+        }
+
+        return $prices;
+    }
+
+    private static function lockProducts(PDO $database, array $lines): void
+    {
+        $productIds = array_values(array_unique(array_column($lines, 'produit_id')));
+        if (!$productIds) {
+            return;
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($productIds), '?'));
+        $statement = $database->prepare(
+            'UPDATE produits SET actif = actif WHERE id IN (' . $placeholders . ')'
+        );
+        $statement->execute($productIds);
+    }
+
+    private static function rejectDuplicateProducts(array $lines): void
+    {
+        $productIds = [];
+        foreach ($lines as $line) {
+            $productId = (int) $line['produit_id'];
+            if (isset($productIds[$productId])) {
+                throw new InvalidArgumentException(
+                    'Un même départ ne peut apparaître qu’une fois dans une réservation.'
+                );
+            }
+            $productIds[$productId] = true;
+        }
+    }
+
+    private static function validateSeats(PDO $database, array $line, ?int $orderId): void
+    {
+        $seats = $line['places'] ?? [];
+        if (!is_array($seats) || count($seats) !== (int) $line['quantite'] || !$seats) {
+            throw new InvalidArgumentException('Le nombre de sièges doit correspondre à la quantité.');
+        }
+
+        $selectedSeats = [];
+        foreach ($seats as $seat) {
+            if (!is_int($seat) || $seat < 1 || isset($selectedSeats[$seat])) {
+                throw new InvalidArgumentException('La sélection des sièges est invalide.');
+            }
+            $selectedSeats[$seat] = true;
+        }
+
+        $productStatement = $database->prepare(
+            "SELECT id, places_totales, actif,
+                    datetime(date_depart) >= CURRENT_TIMESTAMP AS depart_ouvert
+             FROM produits WHERE id = :id"
+        );
+        $productStatement->execute(['id' => $line['produit_id']]);
+        $product = $productStatement->fetch(PDO::FETCH_ASSOC);
+        if (!$product) {
+            throw new InvalidArgumentException('Le voyage sélectionné n’existe plus.');
+        }
+        if (!(int) $product['actif'] || !(int) $product['depart_ouvert']) {
+            throw new DomainException('Ce départ n’est plus ouvert aux réservations.');
+        }
+
+        $availableSeats = Produit::availableSeatMap($database, [$product], $orderId)[(int) $product['id']];
+        $availableSet = array_fill_keys($availableSeats, true);
+        foreach (array_keys($selectedSeats) as $seatNumber) {
+            if (!isset($availableSet[$seatNumber])) {
+                throw new DomainException('Une ou plusieurs places ne sont plus disponibles.');
+            }
+        }
+    }
+
+    private static function insertSeats(PDO $database, int $lineId, int $productId, array $seats): void
+    {
+        $statement = $database->prepare(
+            'INSERT INTO places_reservees
+                (ligne_commande_id, produit_id, numero_place, active)
+             VALUES (:line_id, :product_id, :seat_number, 1)'
+        );
+        foreach ($seats as $seatNumber) {
+            try {
+                $statement->execute([
+                    'line_id' => $lineId,
+                    'product_id' => $productId,
+                    'seat_number' => $seatNumber,
+                ]);
+            } catch (PDOException $exception) {
+                if (
+                    ($exception->errorInfo[1] ?? null) === 2067
+                    || str_contains($exception->getMessage(), 'UNIQUE constraint failed: places_reservees')
+                ) {
+                    throw new DomainException('Une ou plusieurs places viennent d’être réservées.');
+                }
+                throw $exception;
+            }
+        }
+    }
+}
