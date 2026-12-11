@@ -2,9 +2,13 @@
     <div>
         <span class="eyebrow">Données archivées</span>
         <h1>Corbeille</h1>
-        <p>Les fiches archivées restent conservées avec leur historique et peuvent être restaurées.</p>
+        <p>Les fiches archivées restent conservées avec leur historique et peuvent être restaurées. Seul un administrateur peut supprimer définitivement une fiche sans données liées.</p>
     </div>
 </section>
+
+<?php if ($error !== ''): ?>
+    <div class="alert alert-danger" role="alert"><?= escape($error) ?></div>
+<?php endif; ?>
 
 <section class="dashboard-section">
     <div class="section-heading">
@@ -28,11 +32,20 @@
                             <td><?= escape($client['email'] ?? '') ?></td>
                             <td><?= escape($client['deleted_at']) ?></td>
                             <td>
-                                <form method="post" action="/corbeille/clients/<?= (int) $client['id'] ?>/restaurer"
-                                    data-confirm="Restaurer cette fiche client ?" data-loading data-loading-label="Restauration...">
-                                    <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-                                    <button class="btn btn-sm btn-outline-success" type="submit">Restaurer</button>
-                                </form>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <form method="post" action="/corbeille/clients/<?= (int) $client['id'] ?>/restaurer"
+                                        data-confirm="Restaurer cette fiche client ?" data-loading data-loading-label="Restauration...">
+                                        <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+                                        <button class="btn btn-sm btn-outline-success" type="submit">Restaurer</button>
+                                    </form>
+                                    <?php if ($user['role'] === 'administrateur'): ?>
+                                        <form method="post" action="/corbeille/clients/<?= (int) $client['id'] ?>/supprimer"
+                                            data-confirm="Supprimer définitivement cette fiche client ? Cette action est irréversible." data-loading data-loading-label="Suppression...">
+                                            <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+                                            <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer définitivement</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -64,12 +77,21 @@
                             <td><?= escape($product['date_depart']) ?></td>
                             <td><?= escape($product['deleted_at']) ?></td>
                             <td>
-                                <form method="post" action="/corbeille/voyages/<?= (int) $product['id'] ?>/restaurer"
-                                    data-confirm="Restaurer ce voyage ? Il restera désactivé."
-                                    data-loading data-loading-label="Restauration...">
-                                    <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-                                    <button class="btn btn-sm btn-outline-success" type="submit">Restaurer</button>
-                                </form>
+                                <div class="d-flex flex-wrap gap-2">
+                                    <form method="post" action="/corbeille/voyages/<?= (int) $product['id'] ?>/restaurer"
+                                        data-confirm="Restaurer ce voyage ? Il restera désactivé."
+                                        data-loading data-loading-label="Restauration...">
+                                        <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+                                        <button class="btn btn-sm btn-outline-success" type="submit">Restaurer</button>
+                                    </form>
+                                    <?php if ($user['role'] === 'administrateur'): ?>
+                                        <form method="post" action="/corbeille/voyages/<?= (int) $product['id'] ?>/supprimer"
+                                            data-confirm="Supprimer définitivement ce voyage ? Cette action est irréversible." data-loading data-loading-label="Suppression...">
+                                            <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+                                            <button class="btn btn-sm btn-outline-danger" type="submit">Supprimer définitivement</button>
+                                        </form>
+                                    <?php endif; ?>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; ?>

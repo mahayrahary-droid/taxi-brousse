@@ -12,12 +12,24 @@ class Produit
         string $sort,
         string $direction,
         int $requestedPage,
-        bool $includeInactive
+        bool $includeInactive,
+        string $stockFilter = ''
     ): array {
         $conditions = [];
         $parameters = [];
 
-        if (!$includeInactive || $activeFilter === 'actif') {
+        if ($stockFilter === 'bas') {
+            $conditions[] = "p.actif = 1 AND p.date_depart >= :now AND p.prix > 0
+                AND strftime('%Y-%m-%d %H:%M:%S', p.date_depart) = p.date_depart";
+            $parameters['now'] = DateMetier::nowForDatabase();
+            $conditions[] = '(p.places_totales > 0 AND (
+                p.places_totales - (
+                    SELECT COUNT(*)
+                    FROM places_reservees pr_stock
+                    WHERE pr_stock.produit_id = p.id AND pr_stock.active = 1
+                )
+            ) * 4 < p.places_totales)';
+        } elseif (!$includeInactive || $activeFilter === 'actif') {
             $conditions[] = "p.actif = 1 AND p.date_depart >= :now AND p.prix > 0
                 AND strftime('%Y-%m-%d %H:%M:%S', p.date_depart) = p.date_depart";
             $parameters['now'] = DateMetier::nowForDatabase();
@@ -310,6 +322,61 @@ class Produit
             }
 
             AuditLog::record($database, $actorUserId, 'trip.archived', 'produit', $id);
+            $database->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+
+    public static function purge(PDO $database, int $id, ?int $actorUserId = null): bool
+    {
+        $database->beginTransaction();
+        try {
+            $statement = $database->prepare(
+                'SELECT id FROM produits WHERE id = :id AND deleted_at IS NOT NULL'
+            );
+            $statement->execute(['id' => $id]);
+            if (!$statement->fetchColumn()) {
+                $database->rollBack();
+                return false;
+            }
+
+            $linesStatement = $database->prepare(
+                'SELECT COUNT(*) FROM lignes_commande WHERE produit_id = :produit_id'
+            );
+            $linesStatement->execute(['produit_id' => $id]);
+            $seatsStatement = $database->prepare(
+                'SELECT COUNT(*) FROM places_reservees WHERE produit_id = :produit_id'
+            );
+            $seatsStatement->execute(['produit_id' => $id]);
+
+            if ((int) $linesStatement->fetchColumn() > 0 || (int) $seatsStatement->fetchColumn() > 0) {
+                throw new DomainException(
+                    'Ce voyage possède des réservations : conservez-le pour préserver l’historique.'
+                );
+            }
+
+            $deleteStatement = $database->prepare(
+                'DELETE FROM produits WHERE id = :id AND deleted_at IS NOT NULL'
+            );
+            $deleteStatement->execute(['id' => $id]);
+            if ($deleteStatement->rowCount() !== 1) {
+                $database->rollBack();
+                return false;
+            }
+
+            AuditLog::record(
+                $database,
+                $actorUserId,
+                'trip.permanently_deleted',
+                'produit',
+                $id
+            );
             $database->commit();
             return true;
         } catch (Throwable $exception) {

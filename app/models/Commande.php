@@ -163,11 +163,37 @@ class Commande
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    public static function statusHistory(PDO $database, int $orderId): array
+    {
+        return AuditLog::forEntity(
+            $database,
+            'commande',
+            $orderId,
+            'reservation.status_changed'
+        );
+    }
+
+    public static function findByIdempotencyToken(PDO $database, string $token): ?array
+    {
+        if (preg_match('/^[a-f0-9]{32}$/', $token) !== 1) {
+            return null;
+        }
+
+        $statement = $database->prepare(
+            'SELECT id, client_id FROM commandes WHERE idempotency_token = :token'
+        );
+        $statement->execute(['token' => $token]);
+        $order = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $order ?: null;
+    }
+
     public static function createWithLines(
         PDO $database,
         int $clientId,
         array $lines,
-        ?int $actorUserId = null
+        ?int $actorUserId = null,
+        ?string $idempotencyToken = null
     ): int {
         $database->exec('PRAGMA busy_timeout = 5000');
         $database->beginTransaction();
@@ -191,8 +217,10 @@ class Commande
             }
 
             $statement = $database->prepare(
-                'INSERT INTO commandes (client_id, date_commande, date_limite_paiement, statut)
-                 VALUES (:client_id, :date_commande, :date_limite_paiement, :statut)'
+                'INSERT INTO commandes
+                    (client_id, date_commande, date_limite_paiement, statut, idempotency_token)
+                 VALUES
+                    (:client_id, :date_commande, :date_limite_paiement, :statut, :idempotency_token)'
             );
             $createdAt = DateMetier::now();
             $departures = array_map(
@@ -204,6 +232,7 @@ class Commande
                 'date_commande' => $createdAt->format('Y-m-d H:i:s'),
                 'date_limite_paiement' => DateMetier::paymentDeadline($departures, $createdAt),
                 'statut' => 'confirmee',
+                'idempotency_token' => $idempotencyToken,
             ]);
             $orderId = (int) $database->lastInsertId();
 

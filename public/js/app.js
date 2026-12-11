@@ -41,6 +41,9 @@ document.querySelectorAll('form[data-loading]').forEach((form) => {
             return;
         }
 
+        if (!submitButton.dataset.originalLabel) {
+            submitButton.dataset.originalLabel = submitButton.textContent;
+        }
         submitButton.disabled = true;
         submitButton.textContent = form.dataset.loadingLabel || 'Chargement...';
         form.setAttribute('aria-busy', 'true');
@@ -184,3 +187,119 @@ if (orderLines && addOrderLineButton && orderLineTemplate) {
         }
     });
 }
+
+const offlineBanner = document.querySelector('#offline-banner');
+const offlineTitle = document.querySelector('[data-offline-title]');
+const offlineStatus = document.querySelector('[data-offline-status]');
+const offlineRetryButton = document.querySelector('[data-retry-submit]');
+let pendingOfflineForm = null;
+
+function updateNetworkState() {
+    if (!offlineBanner) {
+        return;
+    }
+
+    const isOnline = navigator.onLine;
+    if (isOnline && pendingOfflineForm) {
+        offlineBanner.hidden = false;
+        if (offlineTitle) {
+            offlineTitle.textContent = 'Connexion rétablie.';
+        }
+        if (offlineRetryButton) {
+            offlineRetryButton.hidden = false;
+        }
+        if (offlineStatus) {
+            offlineStatus.textContent = 'Cliquez sur Réessayer pour envoyer votre saisie.';
+        }
+        return;
+    }
+
+    offlineBanner.hidden = isOnline;
+    if (offlineTitle) {
+        offlineTitle.textContent = 'Vous êtes hors ligne.';
+    }
+    if (isOnline) {
+        if (offlineRetryButton) {
+            offlineRetryButton.hidden = true;
+        }
+        if (offlineStatus) {
+            offlineStatus.textContent = 'Votre saisie reste conservée jusqu’au retour du réseau.';
+        }
+    } else if (offlineStatus) {
+        offlineStatus.textContent = 'Votre saisie reste conservée jusqu’au retour du réseau.';
+    }
+}
+
+function restoreSubmitButton(form) {
+    const submitButton = form.querySelector('button[type="submit"]');
+    if (!submitButton) {
+        return;
+    }
+
+    submitButton.disabled = false;
+    if (submitButton.dataset.originalLabel) {
+        submitButton.textContent = submitButton.dataset.originalLabel;
+        delete submitButton.dataset.originalLabel;
+    }
+    form.removeAttribute('aria-busy');
+}
+
+document.querySelectorAll('form').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        if (event.defaultPrevented) {
+            return;
+        }
+        if (navigator.onLine) {
+            pendingOfflineForm = null;
+            return;
+        }
+
+        event.preventDefault();
+        pendingOfflineForm = form;
+        restoreSubmitButton(form);
+
+        if (offlineBanner) {
+            offlineBanner.hidden = false;
+        }
+        if (offlineTitle) {
+            offlineTitle.textContent = 'Vous êtes hors ligne.';
+        }
+        if (offlineStatus) {
+            offlineStatus.textContent = 'Votre saisie est conservée : rétablissez le réseau puis cliquez sur Réessayer.';
+        }
+        if (offlineRetryButton) {
+            offlineRetryButton.hidden = false;
+            offlineRetryButton.focus();
+        }
+    });
+});
+
+if (offlineRetryButton) {
+    offlineRetryButton.addEventListener('click', () => {
+        if (!navigator.onLine) {
+            if (offlineStatus) {
+                offlineStatus.textContent = 'Toujours hors ligne. Vérifiez votre connexion avant de réessayer.';
+            }
+            return;
+        }
+
+        if (pendingOfflineForm) {
+            const form = pendingOfflineForm;
+            if (offlineTitle) {
+                offlineTitle.textContent = 'Connexion rétablie.';
+            }
+            if (offlineStatus) {
+                offlineStatus.textContent = 'Nouvelle tentative d’envoi…';
+            }
+            if (typeof form.requestSubmit === 'function') {
+                form.requestSubmit();
+            } else {
+                form.submit();
+            }
+        }
+    });
+}
+
+window.addEventListener('online', updateNetworkState);
+window.addEventListener('offline', updateNetworkState);
+updateNetworkState();

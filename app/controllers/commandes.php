@@ -121,6 +121,7 @@ function renderOrderDetails(PDO $database, array $order, ?string $error = null):
         'order' => $order,
         'orderLines' => Commande::lines($database, (int) $order['id']),
         'orderStatuses' => Commande::statuses(),
+        'statusHistory' => Commande::statusHistory($database, (int) $order['id']),
         'payment' => Paiement::findByOrder($database, (int) $order['id']),
         'paymentStatus' => $hasPayment ? 'Payée' : ($isLate ? 'Impayée en retard' : 'Impayée'),
         'isPaymentLate' => $isLate,
@@ -275,6 +276,7 @@ Flight::route('GET /commandes/nouveau', function () {
             : '';
     $values = [
         'client_id' => '',
+        'idempotency_token' => bin2hex(random_bytes(16)),
         'lignes' => [['produit_id' => $selectedProductId, 'places' => []]],
     ];
 
@@ -309,6 +311,12 @@ Flight::route('POST /commandes', function () {
     $user = requireRole(['administrateur', 'gestionnaire', 'utilisateur']);
     $database = Flight::app()->get('db');
     $values = orderFormValues();
+    $submittedToken = $_POST['idempotency_token'] ?? '';
+    $idempotencyToken = is_string($submittedToken)
+        && preg_match('/^[a-f0-9]{32}$/', $submittedToken) === 1
+            ? $submittedToken
+            : bin2hex(random_bytes(16));
+    $values['idempotency_token'] = $idempotencyToken;
     $clients = [];
     $clientId = null;
 
@@ -354,6 +362,25 @@ Flight::route('POST /commandes', function () {
         return;
     }
 
+    $existingOrder = Commande::findByIdempotencyToken($database, $idempotencyToken);
+    if ($existingOrder !== null) {
+        if ($user['role'] === 'utilisateur' && (int) $existingOrder['client_id'] !== $clientId) {
+            Flight::app()->response()->status(409);
+            renderOrderForm(
+                'Nouvelle commande',
+                $values,
+                $products,
+                $clients,
+                null,
+                'Cette soumission ne correspond pas à votre compte. Rechargez le formulaire.'
+            );
+            return;
+        }
+        $_SESSION['flash_message'] = 'Cette réservation a déjà été enregistrée.';
+        Flight::redirect('/commandes/' . (int) $existingOrder['id']);
+        return;
+    }
+
     $validatedLines = validateOrderLines($values['lignes']);
     if (isset($validatedLines['error'])) {
         Flight::app()->response()->status(422);
@@ -373,7 +400,8 @@ Flight::route('POST /commandes', function () {
             $database,
             $clientId,
             $validatedLines['lines'],
-            (int) $user['id']
+            (int) $user['id'],
+            $idempotencyToken
         );
     } catch (InvalidArgumentException|DomainException $exception) {
         Flight::app()->response()->status(
@@ -388,6 +416,15 @@ Flight::route('POST /commandes', function () {
             $exception->getMessage()
         );
         return;
+    } catch (PDOException $exception) {
+        $existingOrder = Commande::findByIdempotencyToken($database, $idempotencyToken);
+        if ($existingOrder !== null) {
+            $_SESSION['flash_message'] = 'Cette réservation a déjà été enregistrée.';
+            Flight::redirect('/commandes/' . (int) $existingOrder['id']);
+            return;
+        }
+
+        throw $exception;
     }
 
     $_SESSION['flash_message'] = 'La commande a été créée.';

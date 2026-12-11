@@ -174,20 +174,142 @@ Flight::route('POST /corbeille/voyages/@id/restaurer', function ($id) {
     Flight::redirect('/corbeille');
 });
 
+Flight::route('POST /corbeille/clients/@id/supprimer', function ($id) {
+    $user = requireRole(['administrateur']);
+    $clientId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $database = Flight::app()->get('db');
+
+    if ($clientId === false) {
+        renderNotFoundPage();
+        return;
+    }
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('trash/index.php', 'Corbeille', 'main', [
+            'trashedClients' => Client::trashed($database),
+            'trashedProducts' => Produit::trashed($database),
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
+        return;
+    }
+
+    try {
+        $deleted = Client::purge($database, $clientId, (int) $user['id']);
+    } catch (DomainException $exception) {
+        Flight::app()->response()->status(409);
+        renderPage('trash/index.php', 'Corbeille', 'main', [
+            'trashedClients' => Client::trashed($database),
+            'trashedProducts' => Produit::trashed($database),
+            'error' => $exception->getMessage(),
+        ]);
+        return;
+    }
+
+    if (!$deleted) {
+        renderNotFoundPage();
+        return;
+    }
+
+    $_SESSION['flash_message'] = 'La fiche client a été supprimée définitivement.';
+    Flight::redirect('/corbeille');
+});
+
+Flight::route('POST /corbeille/voyages/@id/supprimer', function ($id) {
+    $user = requireRole(['administrateur']);
+    $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $database = Flight::app()->get('db');
+
+    if ($productId === false) {
+        renderNotFoundPage();
+        return;
+    }
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('trash/index.php', 'Corbeille', 'main', [
+            'trashedClients' => Client::trashed($database),
+            'trashedProducts' => Produit::trashed($database),
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
+        return;
+    }
+
+    try {
+        $deleted = Produit::purge($database, $productId, (int) $user['id']);
+    } catch (DomainException $exception) {
+        Flight::app()->response()->status(409);
+        renderPage('trash/index.php', 'Corbeille', 'main', [
+            'trashedClients' => Client::trashed($database),
+            'trashedProducts' => Produit::trashed($database),
+            'error' => $exception->getMessage(),
+        ]);
+        return;
+    }
+
+    if (!$deleted) {
+        renderNotFoundPage();
+        return;
+    }
+
+    $_SESSION['flash_message'] = 'Le voyage a été supprimé définitivement.';
+    Flight::redirect('/corbeille');
+});
+
 Flight::route('GET /admin/journal', function () {
     requireRole(['administrateur']);
+    $database = Flight::app()->get('db');
+
     $pageValue = $_GET['page'] ?? '1';
     $page = is_string($pageValue) && ctype_digit($pageValue) ? max(1, (int) $pageValue) : 1;
-    $result = AuditLog::paginate(Flight::app()->get('db'), $page);
+
+    $actionValue = $_GET['action'] ?? '';
+    $action = is_string($actionValue) ? trim($actionValue) : '';
+
+    $actorValue = $_GET['utilisateur'] ?? '';
+    $actor = is_string($actorValue) && ctype_digit($actorValue) ? (int) $actorValue : null;
+
+    $dateValue = $_GET['date'] ?? '';
+    $date = is_string($dateValue) ? trim($dateValue) : '';
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) !== 1) {
+        $date = '';
+    }
+
+    $filters = [
+        'action' => $action,
+        'actor' => $actor,
+        'date' => $date,
+    ];
+    $result = AuditLog::paginate($database, $page, $filters);
+
+    $query = array_filter(
+        [
+            'action' => $action,
+            'utilisateur' => $actor === null ? '' : (string) $actor,
+            'date' => $date,
+        ],
+        static fn (string $value): bool => $value !== ''
+    );
+    $pageUrl = static function (int $targetPage) use ($query): string {
+        $parameters = $query;
+        if ($targetPage > 1) {
+            $parameters['page'] = (string) $targetPage;
+        }
+
+        return '/admin/journal' . ($parameters ? '?' . http_build_query($parameters) : '');
+    };
 
     renderPage('admin/audit_log.php', 'Journal des changements', 'main', [
         'auditEntries' => $result['entries'],
         'auditTotal' => $result['total'],
+        'auditActions' => AuditLog::actions($database),
+        'auditActors' => AuditLog::actors($database),
+        'auditActionFilter' => $action,
+        'auditActorFilter' => $actor === null ? '' : (string) $actor,
+        'auditDateFilter' => $date,
         'page' => $result['page'],
         'totalPages' => $result['totalPages'],
-        'previousUrl' => $result['page'] > 1 ? '/admin/journal?page=' . ($result['page'] - 1) : null,
+        'previousUrl' => $result['page'] > 1 ? $pageUrl($result['page'] - 1) : null,
         'nextUrl' => $result['page'] < $result['totalPages']
-            ? '/admin/journal?page=' . ($result['page'] + 1)
+            ? $pageUrl($result['page'] + 1)
             : null,
     ]);
 });
@@ -441,6 +563,8 @@ Flight::route('GET /produits', function () {
     $status = $canManage && is_string($status) && in_array($status, ['actif', 'inactif'], true)
         ? $status
         : '';
+    $stockFilter = $_GET['stock'] ?? '';
+    $stockFilter = is_string($stockFilter) && $stockFilter === 'bas' ? 'bas' : '';
     $allowedSorts = ['nom', 'categorie', 'prix', 'actif'];
     $sort = $_GET['tri'] ?? 'nom';
     $sort = is_string($sort) && in_array($sort, $allowedSorts, true) ? $sort : 'nom';
@@ -458,12 +582,14 @@ Flight::route('GET /produits', function () {
         $sort,
         $direction,
         catalogueRequestedPage(),
-        $canManage
+        $canManage,
+        $stockFilter
     );
     $query = [
         'q' => $search,
         'categorie' => $categoryId ?? '',
         'etat' => $status,
+        'stock' => $stockFilter,
         'tri' => $sort,
         'ordre' => $direction,
     ];
@@ -482,6 +608,7 @@ Flight::route('GET /produits', function () {
         'search' => $search,
         'selectedCategoryId' => $categoryId,
         'productStatus' => $status,
+        'stockFilter' => $stockFilter,
         'sort' => $sort,
         'direction' => $direction,
         'sortLinks' => $sortLinks,

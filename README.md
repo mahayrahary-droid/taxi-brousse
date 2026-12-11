@@ -21,6 +21,8 @@ php -S 127.0.0.1:8000 -t public
 Ouvrir ensuite <http://127.0.0.1:8000>. Le point d'entrée est `public/index.php`.
 
 Le test ciblé des réservations et de la migration SQLite s'exécute avec `php tests/seat_reservations.php`.
+Le test de la réinitialisation de mot de passe et des filtres du journal s'exécute avec `php tests/password_reset.php`.
+Le test des préférences, des alertes, des suppressions définitives et de l'idempotence s'exécute avec `php tests/new_features.php`.
 Le test de concurrence des sièges et des paiements s'exécute avec `php tests/payment_concurrency.php` (extension PHP `pcntl` requise). Ces tests utilisent uniquement des bases SQLite en mémoire ou temporaires.
 
 Le seeder ajoute les données de démonstration et crée, si nécessaire, les comptes administrateur, gestionnaire et utilisateur. Il génère leurs mots de passe aléatoirement et les affiche une seule fois dans le terminal lors de la création. Les comptes existants ne sont pas modifiés. Ce sont des comptes de développement local, à ne pas utiliser en production.
@@ -37,9 +39,13 @@ Pour servir le projet avec Apache depuis sa racine, activer `mod_rewrite` et aut
 
 L'inscription publique crée uniquement un compte avec le rôle `utilisateur`. Le rôle est fixé côté serveur; le formulaire public ne permet pas de choisir un rôle. Les visiteurs peuvent consulter les pages publiques sans compte. Les mots de passe sont stockés avec `password_hash()` et vérifiés avec `password_verify()`.
 
-L'administrateur peut créer des comptes gestionnaires ainsi que rechercher, créer et modifier les informations des comptes utilisateurs ordinaires. Les rôles sont fixés à la création par les opérations autorisées; il n'existe pas de fonction permettant de modifier librement le rôle d'un compte existant. Les gestionnaires ne gèrent pas les comptes ni les rôles.
+L'administrateur peut créer des comptes gestionnaires ainsi que rechercher, créer et modifier les informations des comptes utilisateurs ordinaires. Depuis la modification d'un compte utilisateur, il peut aussi changer son rôle (`utilisateur`, `gestionnaire` ou `administrateur`) ; le changement est journalisé et il ne peut pas modifier son propre rôle. Les gestionnaires ne gèrent pas les comptes ni les rôles.
 
-Le seeder crée les comptes de démonstration, dont le premier administrateur local, et affiche leurs mots de passe générés une seule fois dans le terminal. Cette méthode est réservée au développement local. Il n'existe pas de procédure automatique de création du premier administrateur en production; ne pas utiliser les comptes de démonstration en production. La réinitialisation du mot de passe par e-mail est exclue du périmètre actuel.
+Le seeder crée les comptes de démonstration, dont le premier administrateur local, et affiche leurs mots de passe générés une seule fois dans le terminal. Cette méthode est réservée au développement local. Il n'existe pas de procédure automatique de création du premier administrateur en production; ne pas utiliser les comptes de démonstration en production.
+
+La réinitialisation du mot de passe est disponible sur `/mot-de-passe-oublie`, puis via le lien reçu sur `/reinitialiser-mot-de-passe`. Le jeton est aléatoire (32 octets), stocké haché en SHA-256, valable une heure et à usage unique. Le message affiché est identique que l'adresse existe ou non, et les demandes sont limitées à trois par quinze minutes par adresse e-mail et par adresse IP. En développement, l'envoi est simulé : le lien est écrit dans `storage/mails.log` (dossier ignoré par Git). La vérification de l'adresse e-mail reste exclue du périmètre actuel.
+
+Les préférences personnelles sont accessibles à tout compte connecté sur `/preferences`. La langue (`fr` ou `mg`) et l'affichage des alertes du tableau de bord sont enregistrés côté serveur dans `user_preferences`, donc retrouvés à chaque connexion et depuis un autre navigateur. La traduction couvre les libellés principaux de la navigation, du tableau de bord et de la page de préférences; les messages métier détaillés restent en français.
 
 Chaque compte ayant le rôle `utilisateur` reçoit automatiquement une fiche client liée. Son nom et son adresse e-mail sont synchronisés avec cette fiche lorsqu'ils sont modifiés depuis le profil personnel. Le profil personnel, accessible à tout compte connecté sur `/profile`, permet de modifier le nom, l'adresse e-mail et le mot de passe. Il est distinct de la gestion des fiches clients : toutes les routes `/clients`, y compris l'accès à la fiche liée à son compte, sont réservées aux gestionnaires et administrateurs. Les comptes gestionnaire et administrateur n'ont pas besoin de fiche client.
 
@@ -50,6 +56,7 @@ Les contrôles de rôles sont exécutés côté serveur. Les visiteurs peuvent c
 | Action | Visiteur | Utilisateur | Gestionnaire | Administrateur |
 |---|---|---|---|---|
 | Consulter et modifier son profil personnel | Non | Oui | Oui | Oui |
+| Gérer ses préférences de langue et d'alertes | Non | Oui | Oui | Oui |
 | Après connexion | — | Accueil `/` (provisoire) | Tableau de bord | Tableau de bord |
 | Consulter les voyages et places disponibles | Oui | Oui | Oui | Oui |
 | Gérer les voyages (départ, capacité, tarif) | Non | Non | Oui | Oui |
@@ -63,12 +70,15 @@ Les contrôles de rôles sont exécutés côté serveur. Les visiteurs peuvent c
 | Enregistrer un paiement reçu en espèces | Non | Non | Oui | Oui |
 | Consulter ou imprimer un reçu | Non | Les siens | Tous | Tous |
 | Gérer les comptes | Non | Non | Non | Oui |
-| Modifier le rôle d'un compte existant | Non | Non | Non | Non |
+| Modifier le rôle d'un compte existant | Non | Non | Non | Oui, sauf son propre rôle |
 | Consulter le tableau de bord | Non | Non | Vue opérationnelle | Vue globale |
+| Supprimer définitivement une fiche archivée sans données liées | Non | Non | Non | Oui |
 
 En attendant la création de la page de recherche `/trajets`, un compte `utilisateur` est redirigé vers l'accueil `/` après connexion. Il n'a pas de tableau de bord et ne peut pas accéder à `/dashboard`.
 
 Une nouvelle réservation est automatiquement confirmée dans la même transaction que ses lignes et ses sièges. Elle peut rester impayée. Les réservations historiques en attente conservent leur statut. Une ancienne réservation en attente peut être modifiée par son propriétaire ou le personnel autorisé.
+
+Le formulaire de nouvelle réservation porte un jeton d'idempotence aléatoire, protégé par un index unique partiel dans `commandes`. Si le même formulaire est renvoyé après une réponse perdue ou un double clic, la commande existante est retrouvée et aucune deuxième réservation n'est créée.
 
 ## Clients
 
@@ -76,7 +86,9 @@ Seuls les gestionnaires et administrateurs peuvent consulter et gérer les fiche
 
 Les gestionnaires et administrateurs peuvent consulter chaque fiche à l'adresse `/clients/{id}`, avec ses coordonnées et ses commandes avec lignes. Les pages affichent des états vides et des retours de succès ou d'erreur ; les soumissions montrent un état de chargement et empêchent le double envoi. Une page 404 est affichée pour une route inconnue ou un identifiant client non accessible.
 
-L'archivage d'un client ou d'un voyage renseigne `deleted_at` au lieu d'effacer la ligne. Les éléments archivés sont exclus des listes, des choix de client et des nouvelles réservations, mais restent dans la corbeille (`/corbeille`) pour être restaurés. Les commandes et sièges historiques restent liés; l'archivage d'un voyage le désactive et sa restauration le laisse désactivé jusqu'à réactivation. Une fiche client liée à un compte utilisateur ne peut pas être archivée. La suppression définitive depuis la corbeille n'est pas proposée.
+L'archivage d'un client ou d'un voyage renseigne `deleted_at` au lieu d'effacer la ligne. Les éléments archivés sont exclus des listes, des choix de client et des nouvelles réservations, mais restent dans la corbeille (`/corbeille`) pour être restaurés. Les commandes et sièges historiques restent liés; l'archivage d'un voyage le désactive et sa restauration le laisse désactivé jusqu'à réactivation. Une fiche client liée à un compte utilisateur ne peut pas être archivée.
+
+La suppression définitive est réservée aux administrateurs et uniquement depuis la corbeille. Une fiche client liée à un compte utilisateur ou possédant des commandes est refusée, de même qu'un voyage possédant des lignes ou des sièges réservés. Une suppression autorisée efface la ligne et journalise l'action (`client.permanently_deleted` ou `trip.permanently_deleted`) pour conserver la trace de l'opération.
 
 ## Voyages et réservations
 
@@ -100,7 +112,13 @@ Une migration ajoute aux départs existants une date et une capacité par défau
 
 ## Historique des changements
 
-La table `audit_logs` conserve les changements importants : création/modification des fiches clients, catégories, voyages et comptes, archivage/restauration, création/modification des réservations et transitions de leur statut. Chaque entrée indique l'acteur, l'action, l'élément visé, la date et des détails limités aux noms de champs ou aux transitions. Aucun mot de passe, jeton ou valeur secrète n'est journalisé. Le journal est accessible aux administrateurs seulement à `/admin/journal`; les changements de statut sont enregistrés dans la même transaction que la mise à jour. La conservation automatique et la purge des entrées ne sont pas encore définies.
+La table `audit_logs` conserve les changements importants : création/modification des fiches clients, catégories, voyages et comptes, changements de rôle, archivage/restauration, création/modification des réservations, transitions de leur statut, réinitialisations de mot de passe et connexions échouées. Chaque entrée indique l'acteur, l'action, l'élément visé, la date et des détails limités aux noms de champs ou aux transitions. Aucun mot de passe, jeton ou valeur secrète n'est journalisé. Le journal est accessible aux administrateurs seulement à `/admin/journal`, avec pagination et filtres par action, utilisateur et date. Les préférences modifiées et les suppressions définitives y sont également enregistrées. Les changements de statut sont enregistrés dans la même transaction que la mise à jour et leur historique chronologique est affiché dans le détail d'une commande. La conservation automatique et la purge des entrées ne sont pas encore définies.
+
+## Tableau de bord, alertes et hors ligne
+
+Le tableau de bord affiche deux alertes calculées côté serveur : les voyages actifs dont les places restantes représentent moins de 25 % de la capacité, et les commandes non annulées, impayées et dont l'échéance est dépassée. Chaque alerte indique un nombre et renvoie vers une liste filtrée (`/produits?stock=bas` ou `/commandes?paiement=en_retard`). Le texte et les icônes ne reposent pas sur la couleur seule. Les alertes peuvent être masquées par préférence; un message renvoie alors vers `/preferences`.
+
+La gestion hors ligne est volontairement limitée : aucune page n'est mise en cache et aucune synchronisation en arrière-plan n'est effectuée. Quand le navigateur signale la perte du réseau, la bannière explique que la saisie est conservée et un bouton `Réessayer` renvoie le formulaire une fois la connexion revenue. Les valeurs restent dans le formulaire tant que la page n'est pas rechargée. Le jeton d'idempotence évite qu'un renvoi après une réponse incertaine crée un doublon.
 
 ## Note de recherche — tableau de bord et accessibilité
 

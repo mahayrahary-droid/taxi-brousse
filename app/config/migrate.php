@@ -37,6 +37,16 @@ function migrateDatabase(PDO $database, string $schemaPath): void
         }
     }
 
+    $ordersTableExists = $database->query(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'commandes'"
+    )->fetchColumn();
+    if ($ordersTableExists) {
+        $orderColumns = $database->query('PRAGMA table_info(commandes)')->fetchAll(PDO::FETCH_ASSOC);
+        if (!in_array('idempotency_token', array_column($orderColumns, 'name'), true)) {
+            $database->exec('ALTER TABLE commandes ADD COLUMN idempotency_token TEXT');
+        }
+    }
+
     $schema = file_get_contents($schemaPath);
     if ($schema === false) {
         throw new RuntimeException('Impossible de lire le schéma de la base de données.');
@@ -163,13 +173,15 @@ function migrateDatabase(PDO $database, string $schemaPath): void
                     date_limite_paiement TEXT,
                     statut TEXT NOT NULL DEFAULT 'confirmee'
                         CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
+                    idempotency_token TEXT,
                     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
                 )"
             );
             $database->exec(
                 'INSERT INTO commandes_migration
-                    (id, client_id, date_commande, date_limite_paiement, statut)
-                 SELECT id, client_id, date_commande, date_limite_paiement, statut FROM commandes'
+                    (id, client_id, date_commande, date_limite_paiement, statut, idempotency_token)
+                 SELECT id, client_id, date_commande, date_limite_paiement, statut, idempotency_token
+                 FROM commandes'
             );
             $database->exec('DROP TRIGGER IF EXISTS trg_paiement_commande_non_annulee');
             $database->exec('DROP TABLE commandes');

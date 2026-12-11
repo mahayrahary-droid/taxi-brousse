@@ -73,6 +73,36 @@
         <?php endif; ?>
     </article>
 
+    <?php if ($statusHistory): ?>
+        <section class="mt-3" aria-labelledby="order-history-title">
+            <h2 class="h5" id="order-history-title">Historique des statuts</h2>
+            <div class="table-responsive table-card">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Acteur</th>
+                            <th scope="col">Changement</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($statusHistory as $entry): ?>
+                            <?php $details = $entry['details'] ?? []; ?>
+                            <tr>
+                                <td><?= escape($entry['created_at']) ?></td>
+                                <td><?= escape($entry['actor_name'] ?? 'Système') ?></td>
+                                <td>
+                                    <?= escape($orderStatuses[$details['from'] ?? ''] ?? ($details['from'] ?? '—')) ?>
+                                    → <?= escape($orderStatuses[$details['to'] ?? ''] ?? ($details['to'] ?? '—')) ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <?php if ($canRecordPayment): ?>
         <p class="mt-3"><a class="btn btn-success" href="/commandes/<?= (int) $order['id'] ?>/paiement">Enregistrer le paiement en espèces</a></p>
     <?php endif; ?>

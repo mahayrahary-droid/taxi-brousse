@@ -184,6 +184,66 @@ class Client
         }
     }
 
+
+    public static function purge(PDO $database, int $id, ?int $actorUserId = null): bool
+    {
+        $database->beginTransaction();
+        try {
+            $statement = $database->prepare(
+                'SELECT id, utilisateur_id
+                 FROM clients
+                 WHERE id = :id AND deleted_at IS NOT NULL'
+            );
+            $statement->execute(['id' => $id]);
+            $client = $statement->fetch(PDO::FETCH_ASSOC);
+
+            if (!$client) {
+                $database->rollBack();
+                return false;
+            }
+
+            if ($client['utilisateur_id'] !== null) {
+                throw new DomainException(
+                    'Cette fiche est liée à un compte utilisateur : supprimez d’abord le compte.'
+                );
+            }
+
+            $ordersStatement = $database->prepare(
+                'SELECT COUNT(*) FROM commandes WHERE client_id = :client_id'
+            );
+            $ordersStatement->execute(['client_id' => $id]);
+            if ((int) $ordersStatement->fetchColumn() > 0) {
+                throw new DomainException(
+                    'Cette fiche possède des commandes : conservez-la pour préserver l’historique.'
+                );
+            }
+
+            $deleteStatement = $database->prepare(
+                'DELETE FROM clients WHERE id = :id AND deleted_at IS NOT NULL'
+            );
+            $deleteStatement->execute(['id' => $id]);
+            if ($deleteStatement->rowCount() !== 1) {
+                $database->rollBack();
+                return false;
+            }
+
+            AuditLog::record(
+                $database,
+                $actorUserId,
+                'client.permanently_deleted',
+                'client',
+                $id
+            );
+            $database->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
     public static function syncLinkedProfile(
         PDO $database,
         int $userId,

@@ -7,8 +7,47 @@
 </section>
 
 <section class="dashboard-section">
+    <form method="get" action="/admin/journal" class="table-card p-3 p-md-4 mb-3">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label" for="filter-action">Action</label>
+                <select class="form-select" id="filter-action" name="action">
+                    <option value="">Toutes les actions</option>
+                    <?php foreach ($auditActions as $action): ?>
+                        <option value="<?= escape($action) ?>" <?= $action === $auditActionFilter ? 'selected' : '' ?>>
+                            <?= escape($action) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="filter-actor">Utilisateur</label>
+                <select class="form-select" id="filter-actor" name="utilisateur">
+                    <option value="">Tous les acteurs</option>
+                    <?php foreach ($auditActors as $actor): ?>
+                        <option value="<?= (int) $actor['id'] ?>" <?= (string) $actor['id'] === $auditActorFilter ? 'selected' : '' ?>>
+                            <?= escape($actor['nom']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="filter-date">Date</label>
+                <input class="form-control" id="filter-date" name="date" type="date" value="<?= escape($auditDateFilter) ?>">
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button class="btn btn-emerald w-100" type="submit">Filtrer</button>
+                <a class="btn btn-outline-secondary" href="/admin/journal">Réinitialiser</a>
+            </div>
+        </div>
+    </form>
+
     <?php if (!$auditEntries): ?>
-        <div class="alert alert-info" role="status">Aucun changement n'a encore été enregistré.</div>
+        <div class="alert alert-info" role="status">
+            <?= $auditActionFilter !== '' || $auditActorFilter !== '' || $auditDateFilter !== ''
+                ? 'Aucun événement ne correspond aux filtres sélectionnés.'
+                : 'Aucun changement n’a encore été enregistré.' ?>
+        </div>
     <?php else: ?>
         <div class="table-responsive table-card">
             <table class="table align-middle mb-0">

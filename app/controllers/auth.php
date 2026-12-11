@@ -101,6 +101,14 @@ Flight::route('POST /login', function () {
     $user = Utilisateur::findByEmail($database, $email);
 
     if (!$user || !password_verify($password, $user['mot_de_passe'])) {
+        AuditLog::record(
+            $database,
+            $user ? (int) $user['id'] : null,
+            'auth.login_failed',
+            'utilisateur',
+            $user ? (int) $user['id'] : null,
+            ['email' => $email]
+        );
         renderPage('auth/login.php', 'Connexion', 'auth', [
             'error' => 'Adresse e-mail ou mot de passe incorrect.',
         ]);
@@ -111,6 +119,118 @@ Flight::route('POST /login', function () {
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['flash_message'] = 'Connexion réussie.';
     Flight::redirect($user['role'] === 'utilisateur' ? '/' : '/dashboard');
+});
+
+Flight::route('GET /mot-de-passe-oublie', function () {
+    if (currentUser()) {
+        Flight::redirect('/dashboard');
+        return;
+    }
+
+    renderPage('auth/forgot_password.php', 'Mot de passe oublié', 'auth');
+});
+
+Flight::route('POST /mot-de-passe-oublie', function () {
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('auth/forgot_password.php', 'Mot de passe oublié', 'auth', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
+        return;
+    }
+
+    $email = $_POST['email'] ?? '';
+    if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
+        Flight::app()->response()->status(422);
+        renderPage('auth/forgot_password.php', 'Mot de passe oublié', 'auth', [
+            'error' => 'Veuillez saisir une adresse e-mail valide.',
+            'email' => is_string($email) ? trim($email) : '',
+        ]);
+        return;
+    }
+
+    $database = Flight::app()->get('db');
+    $email = trim($email);
+    $result = PasswordReset::request(
+        $database,
+        $email,
+        (string) ($_SERVER['REMOTE_ADDR'] ?? 'inconnue')
+    );
+    if ($result['token'] !== null) {
+        sendPasswordResetLink($email, passwordResetLink($result['token']));
+    }
+
+    $_SESSION['flash_message'] = PasswordReset::GENERIC_NOTICE;
+    Flight::redirect('/mot-de-passe-oublie');
+});
+
+Flight::route('GET /reinitialiser-mot-de-passe/@token', function ($token) {
+    $database = Flight::app()->get('db');
+    $token = is_string($token) ? $token : '';
+    $validation = PasswordReset::validate($database, $token);
+
+    if ($validation['status'] !== 'valid') {
+        Flight::app()->response()->status(410);
+        renderPage('auth/reset_password.php', 'Réinitialiser le mot de passe', 'auth', [
+            'token' => null,
+            'tokenValid' => false,
+            'error' => match ($validation['status']) {
+                'expired' => 'Ce lien de réinitialisation a expiré. Demandez-en un nouveau.',
+                'used' => 'Ce lien de réinitialisation a déjà été utilisé.',
+                default => 'Ce lien de réinitialisation est invalide.',
+            },
+        ]);
+        return;
+    }
+
+    renderPage('auth/reset_password.php', 'Réinitialiser le mot de passe', 'auth', [
+        'token' => $token,
+        'tokenValid' => true,
+    ]);
+});
+
+Flight::route('POST /reinitialiser-mot-de-passe', function () {
+    $database = Flight::app()->get('db');
+    $token = $_POST['token'] ?? '';
+    $token = is_string($token) ? $token : '';
+    $password = $_POST['mot_de_passe'] ?? '';
+    $confirmation = $_POST['confirmation'] ?? '';
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('auth/reset_password.php', 'Réinitialiser le mot de passe', 'auth', [
+            'token' => $token,
+            'tokenValid' => PasswordReset::validate($database, $token)['status'] === 'valid',
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
+        return;
+    }
+
+    $error = null;
+    if (!is_string($password) || !is_string($confirmation)) {
+        $error = 'Veuillez vérifier les informations saisies.';
+    } elseif (strlen($password) < 8) {
+        $error = 'Le mot de passe doit contenir au moins 8 caractères.';
+    } elseif ($password !== $confirmation) {
+        $error = 'Les mots de passe ne correspondent pas.';
+    }
+
+    if ($error === null) {
+        try {
+            PasswordReset::consume($database, $token, $password);
+            $_SESSION['flash_message'] = 'Votre mot de passe a été réinitialisé. Vous pouvez vous connecter.';
+            Flight::redirect('/login');
+            return;
+        } catch (DomainException $exception) {
+            $error = $exception->getMessage();
+        }
+    }
+
+    renderPage('auth/reset_password.php', 'Réinitialiser le mot de passe', 'auth', [
+        'token' => $token,
+        'tokenValid' => PasswordReset::validate($database, $token)['status'] === 'valid',
+        'error' => $error,
+    ]);
 });
 
 Flight::route('POST /logout', function () {
@@ -251,6 +371,79 @@ Flight::route('POST /profile', function () {
         'name' => is_string($name) ? $name : '',
         'email' => is_string($email) ? $email : '',
     ]);
+});
+
+Flight::route('GET /preferences', function () {
+    $user = requireLogin();
+    $preferences = Preference::get(Flight::app()->get('db'), (int) $user['id']);
+
+    renderPage('auth/preferences.php', 'Préférences', 'main', [
+        'preferences' => $preferences,
+        'languages' => Preference::LANGUAGES,
+    ]);
+});
+
+Flight::route('POST /preferences', function () {
+    $user = requireLogin();
+    $database = Flight::app()->get('db');
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('auth/preferences.php', 'Préférences', 'main', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+            'preferences' => Preference::get($database, (int) $user['id']),
+            'languages' => Preference::LANGUAGES,
+        ]);
+        return;
+    }
+
+    $language = $_POST['langue'] ?? '';
+    $notifications = isset($_POST['notifications']) && $_POST['notifications'] === '1';
+
+    if (!is_string($language) || !array_key_exists($language, Preference::LANGUAGES)) {
+        Flight::app()->response()->status(422);
+        renderPage('auth/preferences.php', 'Préférences', 'main', [
+            'error' => 'Veuillez choisir une langue valide.',
+            'preferences' => Preference::get($database, (int) $user['id']),
+            'languages' => Preference::LANGUAGES,
+        ]);
+        return;
+    }
+
+    try {
+        AuditLog::transaction($database, function () use (
+            $database,
+            $user,
+            $language,
+            $notifications
+        ): void {
+            Preference::save($database, (int) $user['id'], $language, $notifications);
+            AuditLog::record(
+                $database,
+                (int) $user['id'],
+                'account.preferences_updated',
+                'utilisateur',
+                (int) $user['id'],
+                [
+                    'langue' => $language,
+                    'notifications' => $notifications ? 1 : 0,
+                ]
+            );
+        });
+    } catch (Throwable $exception) {
+        Flight::app()->response()->status(422);
+        renderPage('auth/preferences.php', 'Préférences', 'main', [
+            'error' => 'Les préférences n’ont pas pu être enregistrées.',
+            'preferences' => Preference::get($database, (int) $user['id']),
+            'languages' => Preference::LANGUAGES,
+        ]);
+        return;
+    }
+
+    $GLOBALS['app_language'] = $language;
+    unset($_SESSION['csrf_token']);
+    $_SESSION['flash_message'] = tr('prefs.saved');
+    Flight::redirect('/preferences');
 });
 
 Flight::route('GET /admin/gestionnaires', function () {
@@ -478,25 +671,34 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
 
     $name = $_POST['nom'] ?? '';
     $email = $_POST['email'] ?? '';
+    $role = $_POST['role'] ?? $account['role'];
 
-    if (!is_string($name) || !is_string($email)) {
+    if (!is_string($name) || !is_string($email) || !is_string($role)) {
         $error = 'Veuillez vérifier les informations saisies.';
     } elseif (trim($name) === '' || strlen(trim($name)) > 100) {
         $error = 'Le nom est obligatoire et ne peut pas dépasser 100 caractères.';
     } elseif (!filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
         $error = 'Veuillez saisir une adresse e-mail valide.';
+    } elseif (!in_array($role, Utilisateur::roles(), true)) {
+        $error = 'Le rôle choisi est invalide.';
     } else {
         $name = trim($name);
         $email = trim($email);
+        $roleChanged = $role !== $account['role'];
 
         if (Utilisateur::emailInUse($database, $email, $userId)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
+        } elseif ($roleChanged && (int) $actor['id'] === $userId) {
+            $error = 'Vous ne pouvez pas modifier votre propre rôle.';
         } else {
             $database->beginTransaction();
 
             try {
                 Utilisateur::updateUser($database, $userId, $name, $email);
                 Client::syncLinkedProfile($database, $userId, $name, $email);
+                if ($roleChanged) {
+                    Utilisateur::changeRole($database, $userId, $role, (int) $actor['id']);
+                }
                 AuditLog::record(
                     $database,
                     (int) $actor['id'],
@@ -506,6 +708,7 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
                     ['fields' => array_values(array_filter([
                         $name !== $account['nom'] ? 'nom' : null,
                         $email !== $account['email'] ? 'email' : null,
+                        $roleChanged ? 'role' : null,
                     ]))]
                 );
                 $database->commit();
@@ -516,7 +719,7 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
                 throw $exception;
             }
 
-            $_SESSION['flash_message'] = 'Le compte utilisateur a été modifié.';
+            $_SESSION['flash_message'] = 'Le compte a été modifié.';
             Flight::redirect('/admin/utilisateurs');
             return;
         }
@@ -529,6 +732,7 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
             'id' => $userId,
             'nom' => is_string($name) ? $name : '',
             'email' => is_string($email) ? $email : '',
+            'role' => is_string($role) ? $role : $account['role'],
         ],
     ]);
 });
@@ -544,6 +748,7 @@ Flight::route('GET /dashboard', function () {
             'pendingOrders' => Dashboard::pendingOrderCount($database),
             'confirmedOrderValue' => Dashboard::confirmedOrderValue($database),
             'dailyOrders' => Dashboard::dailyOrderCounts($database),
+            'dashboardAlerts' => Dashboard::alerts($database),
         ];
         $latestUsers = $user['role'] === 'administrateur'
             ? Utilisateur::latestUsers($database)
@@ -561,6 +766,7 @@ Flight::route('GET /dashboard', function () {
     renderPage('dashboard/index.php', 'Tableau de bord', 'main', [
         'clientCount' => $dashboardMetrics['clientCount'],
         'dashboardMetrics' => $dashboardMetrics,
+        'dashboardAlerts' => $dashboardMetrics['dashboardAlerts'],
         'latestUsers' => $latestUsers,
     ]);
 });

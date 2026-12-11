@@ -8,6 +8,34 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
     date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS password_resets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL COLLATE NOCASE,
+    token_hash TEXT,
+    expires_at TEXT,
+    used_at TEXT,
+    requested_ip TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (token_hash IS NULL OR expires_at IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_resets_token
+    ON password_resets(token_hash);
+CREATE INDEX IF NOT EXISTS idx_password_resets_email
+    ON password_resets(email COLLATE NOCASE, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_password_resets_ip
+    ON password_resets(requested_ip, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+    utilisateur_id INTEGER PRIMARY KEY,
+    langue TEXT NOT NULL DEFAULT 'fr'
+        CHECK (langue IN ('fr', 'mg')),
+    notifications INTEGER NOT NULL DEFAULT 1
+        CHECK (notifications IN (0, 1)),
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS clients (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nom TEXT NOT NULL,
@@ -50,6 +78,7 @@ CREATE TABLE IF NOT EXISTS commandes (
     date_limite_paiement TEXT,
     statut TEXT NOT NULL DEFAULT 'confirmee'
         CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
+    idempotency_token TEXT,
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
 );
 
@@ -87,6 +116,9 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_commandes_client_date
     ON commandes(client_id, date_commande DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_commandes_idempotency
+    ON commandes(idempotency_token)
+    WHERE idempotency_token IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created
     ON audit_logs(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_lignes_commande_commande
