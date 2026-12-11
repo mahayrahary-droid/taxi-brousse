@@ -15,10 +15,10 @@
 <?php if ($canDeleteClient): ?>
     <section class="dashboard-section">
         <form method="post" action="/clients/<?= (int) $client['id'] ?>/supprimer"
-            data-confirm="Supprimer ce client ? Ses commandes seront conservées sans client associé."
-            data-loading data-loading-label="Suppression...">
+            data-confirm="Déplacer ce client dans la corbeille ? Ses commandes resteront associées."
+            data-loading data-loading-label="Archivage...">
             <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-            <button class="btn btn-outline-danger" type="submit">Supprimer le client</button>
+            <button class="btn btn-outline-danger" type="submit">Archiver le client</button>
         </form>
     </section>
 <?php elseif ($canManageClients && $client['utilisateur_id'] !== null): ?>
@@ -69,7 +69,7 @@
                                 <thead>
                                     <tr>
                                         <th scope="col">Service</th>
-                                        <th scope="col">Quantité</th>
+                                        <th scope="col">Sièges</th>
                                         <th scope="col">Prix unitaire</th>
                                         <th scope="col">Sous-total</th>
                                     </tr>
@@ -78,7 +78,7 @@
                                     <?php foreach ($order['lignes'] as $line): ?>
                                         <tr>
                                             <td><?= escape($line['nom'] ?? 'Service indisponible') ?></td>
-                                            <td><?= (int) $line['quantite'] ?></td>
+                                            <td><?= $line['places'] ? 'N° ' . escape(implode(', ', $line['places'])) : (int) $line['quantite'] ?></td>
                                             <td><?= number_format($line['prix_unitaire'], 0, ',', ' ') ?> Ar</td>
                                             <td><?= number_format($line['prix_unitaire'] * $line['quantite'], 0, ',', ' ') ?> Ar</td>
                                         </tr>

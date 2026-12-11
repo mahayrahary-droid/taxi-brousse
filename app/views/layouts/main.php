@@ -1,6 +1,6 @@
 <!doctype html>
 <?php $currentPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: ''; ?>
-<html lang="fr">
+<html lang="<?= escape($language) ?>">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,32 +18,56 @@
                     <span class="brand-name">TaxiBrousse<small>MANAGER</small></span>
                 </a>
 
-                <div class="sidebar-label">Menu</div>
+                <div class="sidebar-label"><?= escape(tr('nav.menu')) ?></div>
                 <nav class="sidebar-nav" aria-label="Navigation principale">
                     <a class="sidebar-link <?= $currentPath === '/' ? 'active' : '' ?>" href="/" <?= $currentPath === '/' ? 'aria-current="page"' : '' ?>>
-                        <span class="nav-symbol" aria-hidden="true">A</span> Accueil
+                        <span class="nav-symbol" aria-hidden="true">A</span> <?= escape(tr('nav.home')) ?>
                     </a>
                     <?php if (in_array($user['role'], ['administrateur', 'gestionnaire'], true)): ?>
                         <a class="sidebar-link <?= $currentPath === '/dashboard' ? 'active' : '' ?>" href="/dashboard" <?= $currentPath === '/dashboard' ? 'aria-current="page"' : '' ?>>
-                            <span class="nav-symbol" aria-hidden="true">T</span> Tableau de bord
+                            <span class="nav-symbol" aria-hidden="true">T</span> <?= escape(tr('nav.dashboard')) ?>
                         </a>
                     <?php endif; ?>
                     <a class="sidebar-link <?= $currentPath === '/profile' ? 'active' : '' ?>" href="/profile" <?= $currentPath === '/profile' ? 'aria-current="page"' : '' ?>>
-                        <span class="nav-symbol" aria-hidden="true">P</span> Mon profil
+                        <span class="nav-symbol" aria-hidden="true">P</span> <?= escape(tr('nav.profile')) ?>
+                    </a>
+                    <a class="sidebar-link <?= $currentPath === '/preferences' ? 'active' : '' ?>" href="/preferences" <?= $currentPath === '/preferences' ? 'aria-current="page"' : '' ?>>
+                        <span class="nav-symbol" aria-hidden="true">S</span> <?= escape(tr('nav.preferences')) ?>
                     </a>
                     <?php if ($user['role'] === 'administrateur'): ?>
                         <a class="sidebar-link <?= $currentPath === '/admin/gestionnaires' ? 'active' : '' ?>" href="/admin/gestionnaires" <?= $currentPath === '/admin/gestionnaires' ? 'aria-current="page"' : '' ?>>
-                            <span class="nav-symbol" aria-hidden="true">G</span> Gestionnaires
+                            <span class="nav-symbol" aria-hidden="true">G</span> <?= escape(tr('nav.managers')) ?>
                         </a>
                         <a class="sidebar-link <?= $currentPath === '/admin/utilisateurs' || str_starts_with($currentPath, '/admin/utilisateurs/') ? 'active' : '' ?>" href="/admin/utilisateurs" <?= $currentPath === '/admin/utilisateurs' || str_starts_with($currentPath, '/admin/utilisateurs/') ? 'aria-current="page"' : '' ?>>
-                            <span class="nav-symbol" aria-hidden="true">U</span> Utilisateurs
+                            <span class="nav-symbol" aria-hidden="true">U</span> <?= escape(tr('nav.users')) ?>
+                        </a>
+                        <a class="sidebar-link <?= $currentPath === '/admin/journal' ? 'active' : '' ?>" href="/admin/journal" <?= $currentPath === '/admin/journal' ? 'aria-current="page"' : '' ?>>
+                            <span class="nav-symbol" aria-hidden="true">J</span> <?= escape(tr('nav.journal')) ?>
                         </a>
                     <?php endif; ?>
                     <?php if (in_array($user['role'], ['administrateur', 'gestionnaire'], true)): ?>
+                        <a class="sidebar-link <?= $currentPath === '/corbeille' ? 'active' : '' ?>" href="/corbeille" <?= $currentPath === '/corbeille' ? 'aria-current="page"' : '' ?>>
+                            <span class="nav-symbol" aria-hidden="true">C</span> <?= escape(tr('nav.trash')) ?>
+                        </a>
                         <a class="sidebar-link <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'active' : '' ?>" href="/clients" <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'aria-current="page"' : '' ?>>
-                            <span class="nav-symbol" aria-hidden="true">C</span> Clients
+                            <span class="nav-symbol" aria-hidden="true">C</span> <?= escape(tr('nav.clients')) ?>
                         </a>
                     <?php endif; ?>
+                    <?php $catalogueActive = $currentPath === '/produits' || str_starts_with($currentPath, '/produits/'); ?>
+                    <a class="sidebar-link <?= $catalogueActive ? 'active' : '' ?>" href="/produits" <?= $catalogueActive ? 'aria-current="page"' : '' ?>>
+                        <span class="nav-symbol" aria-hidden="true">V</span> <?= escape(tr('nav.trips')) ?>
+                    </a>
+                    <?php if (in_array($user['role'], ['administrateur', 'gestionnaire'], true)): ?>
+                        <?php $categoriesActive = $currentPath === '/categories' || str_starts_with($currentPath, '/categories/'); ?>
+                        <a class="sidebar-link <?= $categoriesActive ? 'active' : '' ?>" href="/categories" <?= $categoriesActive ? 'aria-current="page"' : '' ?>>
+                            <span class="nav-symbol" aria-hidden="true">C</span> <?= escape(tr('nav.categories')) ?>
+                        </a>
+                    <?php endif; ?>
+                    <?php $ordersActive = $currentPath === '/commandes' || str_starts_with($currentPath, '/commandes/'); ?>
+                    <a class="sidebar-link <?= $ordersActive ? 'active' : '' ?>" href="/commandes" <?= $ordersActive ? 'aria-current="page"' : '' ?>>
+                        <span class="nav-symbol" aria-hidden="true">O</span>
+                        <?= escape($user['role'] === 'utilisateur' ? tr('nav.my_orders') : tr('nav.orders')) ?>
+                    </a>
                 </nav>
 
                 <div class="sidebar-bottom">
@@ -56,7 +80,7 @@
                     </div>
                     <form method="post" action="/logout" data-confirm="Voulez-vous vraiment vous déconnecter ?">
                         <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-                        <button class="sidebar-logout" type="submit">Se déconnecter</button>
+                        <button class="sidebar-logout" type="submit"><?= escape(tr('nav.logout')) ?></button>
                     </form>
                 </div>
             </aside>
@@ -70,16 +94,20 @@
                     <div class="topbar-title"><?= escape($pageTitle) ?></div>
                     <div class="topbar-meta">
                         <span class="status-dot"></span>
-                        <span>Espace sécurisé</span>
+                        <span><?= escape(tr('topbar.secure')) ?></span>
                     </div>
                 </header>
                 <main class="page-content">
+                    <div class="alert alert-warning app-alert d-flex flex-wrap justify-content-between align-items-center gap-2" id="offline-banner" role="status" hidden>
+                        <span><strong data-offline-title>Vous êtes hors ligne.</strong> <span data-offline-status>Votre saisie reste conservée jusqu’au retour du réseau.</span></span>
+                        <button class="btn btn-sm btn-outline-secondary" type="button" data-retry-submit hidden>Réessayer</button>
+                    </div>
                     <?php if ($successMessage !== ''): ?>
                         <div class="alert alert-success app-alert" role="status"><?= escape($successMessage) ?></div>
                     <?php endif; ?>
                     <?= $content ?>
                 </main>
-                <footer class="app-footer">TaxiBrousse Manager <span>·</span> Gestion coopérative</footer>
+                <footer class="app-footer"><?= escape(tr('footer.manager')) ?> <span>·</span> <?= escape(tr('footer.coop')) ?></footer>
             </div>
         </div>
     <?php else: ?>
@@ -99,7 +127,7 @@
             <?php endif; ?>
             <?= $content ?>
         </main>
-        <footer class="public-footer">TaxiBrousse Manager <span>·</span> Madagascar</footer>
+        <footer class="public-footer"><?= escape(tr('footer.manager')) ?> <span>·</span> <?= escape(tr('footer.madagascar')) ?></footer>
     <?php endif; ?>
     <script src="/js/app.js"></script>
 </body>

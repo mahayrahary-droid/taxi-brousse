@@ -8,6 +8,34 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
     date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS password_resets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    email TEXT NOT NULL COLLATE NOCASE,
+    token_hash TEXT,
+    expires_at TEXT,
+    used_at TEXT,
+    requested_ip TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (token_hash IS NULL OR expires_at IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_resets_token
+    ON password_resets(token_hash);
+CREATE INDEX IF NOT EXISTS idx_password_resets_email
+    ON password_resets(email COLLATE NOCASE, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_password_resets_ip
+    ON password_resets(requested_ip, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+    utilisateur_id INTEGER PRIMARY KEY,
+    langue TEXT NOT NULL DEFAULT 'fr'
+        CHECK (langue IN ('fr', 'mg')),
+    notifications INTEGER NOT NULL DEFAULT 1
+        CHECK (notifications IN (0, 1)),
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS clients (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     nom TEXT NOT NULL,
@@ -16,6 +44,7 @@ CREATE TABLE IF NOT EXISTS clients (
     adresse TEXT,
     utilisateur_id INTEGER,
     date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT,
     FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE RESTRICT
 );
 
@@ -34,17 +63,22 @@ CREATE TABLE IF NOT EXISTS produits (
     categorie_id INTEGER NOT NULL,
     nom TEXT NOT NULL,
     description TEXT,
-    prix INTEGER NOT NULL CHECK (prix >= 0),
+    prix INTEGER NOT NULL CHECK (prix > 0),
+    date_depart TEXT NOT NULL DEFAULT '',
+    places_totales INTEGER NOT NULL DEFAULT 0 CHECK (places_totales >= 0),
     actif INTEGER NOT NULL DEFAULT 1 CHECK (actif IN (0, 1)),
+    deleted_at TEXT,
     FOREIGN KEY (categorie_id) REFERENCES categories(id) ON DELETE RESTRICT
 );
 
 CREATE TABLE IF NOT EXISTS commandes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     client_id INTEGER,
-    date_commande TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    statut TEXT NOT NULL DEFAULT 'en_attente'
+    date_commande TEXT NOT NULL,
+    date_limite_paiement TEXT,
+    statut TEXT NOT NULL DEFAULT 'confirmee'
         CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
+    idempotency_token TEXT,
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
 );
 
@@ -58,10 +92,194 @@ CREATE TABLE IF NOT EXISTS lignes_commande (
     FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE RESTRICT
 );
 
+CREATE TABLE IF NOT EXISTS places_reservees (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ligne_commande_id INTEGER NOT NULL,
+    produit_id INTEGER NOT NULL,
+    numero_place INTEGER NOT NULL CHECK (numero_place > 0),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    FOREIGN KEY (ligne_commande_id, produit_id)
+        REFERENCES lignes_commande(id, produit_id) ON DELETE CASCADE,
+    FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_user_id INTEGER,
+    action TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER,
+    details TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (actor_user_id) REFERENCES utilisateurs(id) ON DELETE SET NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_commandes_client_date
     ON commandes(client_id, date_commande DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_commandes_idempotency
+    ON commandes(idempotency_token)
+    WHERE idempotency_token IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created
+    ON audit_logs(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_lignes_commande_commande
     ON lignes_commande(commande_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lignes_commande_id_produit
+    ON lignes_commande(id, produit_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_places_reservees_actives
+    ON places_reservees(produit_id, numero_place)
+    WHERE active = 1;
+CREATE INDEX IF NOT EXISTS idx_places_reservees_ligne
+    ON places_reservees(ligne_commande_id);
+
+CREATE TABLE IF NOT EXISTS paiements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    commande_id INTEGER NOT NULL UNIQUE,
+    montant INTEGER NOT NULL CHECK (montant > 0),
+    mode TEXT NOT NULL DEFAULT 'especes' CHECK (mode = 'especes'),
+    date_paiement TEXT NOT NULL,
+    enregistre_par INTEGER NOT NULL,
+    FOREIGN KEY (commande_id) REFERENCES commandes(id) ON DELETE RESTRICT,
+    FOREIGN KEY (enregistre_par) REFERENCES utilisateurs(id) ON DELETE RESTRICT
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_montant_integral
+BEFORE INSERT ON paiements
+WHEN NEW.montant <> (
+    SELECT COALESCE(SUM(quantite * prix_unitaire), 0)
+    FROM lignes_commande WHERE commande_id = NEW.commande_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'Le paiement doit couvrir le montant intégral de la commande.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_commande_non_annulee
+BEFORE INSERT ON paiements
+WHEN (SELECT statut FROM commandes WHERE id = NEW.commande_id) = 'annulee'
+BEGIN
+    SELECT RAISE(ABORT, 'Une commande annulée ne peut pas être payée.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_agent_autorise
+BEFORE INSERT ON paiements
+WHEN (SELECT role FROM utilisateurs WHERE id = NEW.enregistre_par)
+     NOT IN ('administrateur', 'gestionnaire')
+BEGIN
+    SELECT RAISE(ABORT, 'Seul le personnel autorisé peut enregistrer un paiement.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_date_locale
+BEFORE INSERT ON paiements
+WHEN strftime('%Y-%m-%d %H:%M:%S', NEW.date_paiement) IS NOT NEW.date_paiement
+BEGIN
+    SELECT RAISE(ABORT, 'La date du paiement doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_immutable_update
+BEFORE UPDATE ON paiements
+BEGIN
+    SELECT RAISE(ABORT, 'Un paiement enregistré ne peut pas être modifié.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_immutable_delete
+BEFORE DELETE ON paiements
+BEGIN
+    SELECT RAISE(ABORT, 'Un paiement enregistré ne peut pas être supprimé.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_commande_payee_non_annulable
+BEFORE UPDATE OF statut ON commandes
+WHEN NEW.statut = 'annulee'
+ AND EXISTS (SELECT 1 FROM paiements WHERE commande_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'Une commande payée ne peut pas être annulée.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_commande_echeance_locale_insert
+BEFORE INSERT ON commandes
+WHEN NEW.date_limite_paiement IS NOT NULL
+ AND strftime('%Y-%m-%d %H:%M:%S', NEW.date_limite_paiement) IS NOT NEW.date_limite_paiement
+BEGIN
+    SELECT RAISE(ABORT, 'L’échéance doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_commande_echeance_locale_update
+BEFORE UPDATE OF date_limite_paiement ON commandes
+WHEN NEW.date_limite_paiement IS NOT NULL
+ AND strftime('%Y-%m-%d %H:%M:%S', NEW.date_limite_paiement) IS NOT NEW.date_limite_paiement
+BEGIN
+    SELECT RAISE(ABORT, 'L’échéance doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ligne_commande_payee_non_modifiable_insert
+BEFORE INSERT ON lignes_commande
+WHEN EXISTS (SELECT 1 FROM paiements WHERE commande_id = NEW.commande_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Les lignes d’une commande payée ne peuvent pas être modifiées.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ligne_commande_payee_non_modifiable_update
+BEFORE UPDATE ON lignes_commande
+WHEN EXISTS (SELECT 1 FROM paiements WHERE commande_id = OLD.commande_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Les lignes d’une commande payée ne peuvent pas être modifiées.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ligne_commande_payee_non_modifiable_delete
+BEFORE DELETE ON lignes_commande
+WHEN EXISTS (SELECT 1 FROM paiements WHERE commande_id = OLD.commande_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Les lignes d’une commande payée ne peuvent pas être modifiées.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_produit_prix_positif_insert
+BEFORE INSERT ON produits
+WHEN NEW.prix <= 0
+BEGIN
+    SELECT RAISE(ABORT, 'Le tarif du départ doit être supérieur à zéro.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_produit_prix_positif_update
+BEFORE UPDATE OF prix ON produits
+WHEN NEW.prix <= 0
+BEGIN
+    SELECT RAISE(ABORT, 'Le tarif du départ doit être supérieur à zéro.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_produit_date_locale_insert
+BEFORE INSERT ON produits
+WHEN NEW.date_depart <> ''
+ AND strftime('%Y-%m-%d %H:%M:%S', NEW.date_depart) IS NOT NEW.date_depart
+BEGIN
+    SELECT RAISE(ABORT, 'La date du départ doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_produit_date_locale_update
+BEFORE UPDATE OF date_depart ON produits
+WHEN NEW.date_depart <> ''
+ AND strftime('%Y-%m-%d %H:%M:%S', NEW.date_depart) IS NOT NEW.date_depart
+BEGIN
+    SELECT RAISE(ABORT, 'La date du départ doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_place_reservee_dans_capacite
+BEFORE INSERT ON places_reservees
+WHEN NEW.numero_place > (
+    SELECT places_totales FROM produits WHERE id = NEW.produit_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'Le siège dépasse la capacité du départ.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_capacite_couvre_sieges_reserves
+BEFORE UPDATE OF places_totales ON produits
+WHEN NEW.places_totales < (
+    SELECT COALESCE(MAX(numero_place), 0)
+    FROM places_reservees
+    WHERE produit_id = OLD.id AND active = 1
+)
+BEGIN
+    SELECT RAISE(ABORT, 'La capacité ne peut pas exclure un siège réservé.');
+END;
 
 CREATE TRIGGER IF NOT EXISTS trg_utilisateur_cree_fiche_client
 AFTER INSERT ON utilisateurs
