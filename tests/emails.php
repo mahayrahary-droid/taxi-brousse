@@ -151,7 +151,7 @@ $_SERVER['REQUEST_URI'] = '/emails/' . $reservationEmailId;
 ob_start();
 $detailRoute((string) $reservationEmailId);
 $detailHtml = ob_get_clean();
-$assert(str_contains($detailHtml, 'Démonstration locale'), 'The detail route should present the message with a discreet local demonstration note.');
+$assert(str_contains($detailHtml, 'Votre réservation est confirmée'), 'The detail route should display the message subject.');
 
 $_SESSION = ['user_id' => $userBId];
 $_SERVER['REQUEST_URI'] = '/emails/' . $reservationEmailId;

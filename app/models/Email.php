@@ -3,7 +3,6 @@
 class Email
 {
     public const PASSWORD_RESET_SUBJECT = 'Réinitialisation de votre mot de passe';
-    public const PASSWORD_RESET_PLACEHOLDER = '[[LIEN_REINITIALISATION]]';
 
     private const CATEGORY_TYPES = [
         'compte' => ['compte_creation', 'compte_modification', 'mot_de_passe'],
@@ -40,8 +39,8 @@ class Email
     public static function passwordResetMessage(): string
     {
         return "Une demande de réinitialisation du mot de passe de votre compte TaxiBrousse Manager a été effectuée.\n\n"
-            . "Pour choisir un nouveau mot de passe, ouvrez le lien suivant. Il est valable 30 minutes :\n"
-            . self::PASSWORD_RESET_PLACEHOLDER . "\n\n"
+            . "Pour choisir un nouveau mot de passe, utilisez le lien de réinitialisation associé à ce message. "
+            . "Il est valable 30 minutes.\n\n"
             . "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message. "
             . 'Votre mot de passe actuel reste inchangé.';
     }

@@ -90,8 +90,8 @@ $existingRequest = $requestReset('alice@example.test', 'csrf-existing');
 $assert($existingRequest['status'] === 200, 'A reset request for an existing account should return the confirmation page.');
 $assert(
     str_contains($existingRequest['html'], 'Ouvrir le message')
-    && str_contains($existingRequest['html'], 'Démonstration locale'),
-    'The confirmation page should offer access to the message and mention the local demonstration.'
+    && !str_contains($existingRequest['html'], 'Démonstration locale'),
+    'The confirmation page should offer access to the message without exposing a demo notice.'
 );
 $assert(
     !isset($existingRequest['session']['user_id']),
@@ -116,8 +116,9 @@ $assert($resetEmail['destinataire_email'] === 'alice@example.test', 'The reset e
 $assert($resetEmail['type'] === 'mot_de_passe', 'The reset email should reuse the existing password email type.');
 $assert($resetEmail['sujet'] === Email::PASSWORD_RESET_SUBJECT, 'The reset email should use the reset subject.');
 $assert(
-    str_contains($resetEmail['contenu'], Email::PASSWORD_RESET_PLACEHOLDER),
-    'The stored email should contain the link placeholder.'
+    str_contains($resetEmail['contenu'], '30 minutes')
+    && !str_contains($resetEmail['contenu'], '/reset-password?token='),
+    'The stored email should explain the link validity without storing the reset URL.'
 );
 $assert(
     !str_contains($resetEmail['contenu'], $realToken),
@@ -177,8 +178,9 @@ $assert($emailView['status'] === 200, 'The simulated email consultation should b
 $assert(!isset($emailView['session']['user_id']), 'The consultation must not require an authenticated session.');
 $assert(
     str_contains($emailView['html'], Email::PASSWORD_RESET_SUBJECT)
-    && str_contains($emailView['html'], 'Démonstration locale'),
-    'The consultation should display the reset message with a discreet local demonstration note.'
+    && str_contains($emailView['html'], 'Choisir un nouveau mot de passe')
+    && !str_contains($emailView['html'], 'Démonstration locale'),
+    'The consultation should display the reset message with a clear action and no demo notice.'
 );
 $assert(
     str_contains($emailView['html'], '/reset-password?token=' . $realToken),

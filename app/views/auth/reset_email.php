@@ -25,23 +25,13 @@ $formattedDate = $createdAt === null
         </header>
 
         <div class="mb-4">
-            <p class="mb-0">
-                <?= nl2br(escape(str_replace(
-                    Email::PASSWORD_RESET_PLACEHOLDER,
-                    (string) $resetUrl,
-                    $resetEmail['contenu']
-                ))) ?>
-            </p>
+            <p class="mb-0"><?= nl2br(escape($resetEmail['contenu'])) ?></p>
         </div>
 
         <?php if (is_string($resetUrl) && $resetUrl !== ''): ?>
             <p class="mb-0"><a class="btn btn-emerald w-100" href="<?= escape($resetUrl) ?>">Choisir un nouveau mot de passe</a></p>
         <?php endif; ?>
     </article>
-
-    <p class="text-muted small text-center">
-        Démonstration locale : ce message est conservé dans l’application et n’a pas été expédié.
-    </p>
 <?php endif; ?>
 
 <p class="auth-switch"><a href="/login">Retour à la connexion</a></p>
