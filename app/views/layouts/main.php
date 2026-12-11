@@ -98,10 +98,6 @@
                     </div>
                 </header>
                 <main class="page-content">
-                    <div class="alert alert-warning app-alert d-flex flex-wrap justify-content-between align-items-center gap-2" id="offline-banner" role="status" hidden>
-                        <span><strong data-offline-title>Vous êtes hors ligne.</strong> <span data-offline-status>Votre saisie reste conservée jusqu’au retour du réseau.</span></span>
-                        <button class="btn btn-sm btn-outline-secondary" type="button" data-retry-submit hidden>Réessayer</button>
-                    </div>
                     <?php if ($successMessage !== ''): ?>
                         <div class="alert alert-success app-alert" role="status"><?= escape($successMessage) ?></div>
                     <?php endif; ?>
