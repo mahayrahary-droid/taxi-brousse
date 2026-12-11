@@ -78,7 +78,7 @@ Le schéma impose un nom de catégorie unique sans distinction de casse; chaque 
 | Un utilisateur ne consulte/modifie que ses propres réservations | [x] | 2026-12-09 | 4128 |
 | Annulation par le gestionnaire et libération des sièges | [x] | 2026-12-09 | 4128 |
 
-Le schéma possède une colonne `prix_unitaire`, mais aucune route ne copie encore le prix du produit lors de la création d'une ligne. Les statuts présents en base sont `en_attente`, `confirmee` et `annulee`, et aucun écran ne permet encore de les modifier.
+La réservation copie le tarif courant dans `lignes_commande.prix_unitaire`; le total et le paiement utilisent ensuite ce tarif historique. Les nouvelles commandes sont confirmées automatiquement. La migration conserve les anciennes commandes sans paiement artificiel et laisse leur échéance inconnue (`NULL`) si aucune date fiable n'existait. Les paiements espèces ont un historique immuable et un reçu imprimable. Le navigateur n'a pas encore fait l'objet d'un test d'accès croisé.
 
 **Explication en 3 lignes : comment le total d'une commande est calculé et pourquoi le prix unitaire est copié :**
 

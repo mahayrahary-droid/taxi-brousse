@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS produits (
     categorie_id INTEGER NOT NULL,
     nom TEXT NOT NULL,
     description TEXT,
-    prix INTEGER NOT NULL CHECK (prix >= 0),
+    prix INTEGER NOT NULL CHECK (prix > 0),
     date_depart TEXT NOT NULL DEFAULT '',
     places_totales INTEGER NOT NULL DEFAULT 0 CHECK (places_totales >= 0),
     actif INTEGER NOT NULL DEFAULT 1 CHECK (actif IN (0, 1)),
@@ -46,8 +46,9 @@ CREATE TABLE IF NOT EXISTS produits (
 CREATE TABLE IF NOT EXISTS commandes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     client_id INTEGER,
-    date_commande TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    statut TEXT NOT NULL DEFAULT 'en_attente'
+    date_commande TEXT NOT NULL,
+    date_limite_paiement TEXT,
+    statut TEXT NOT NULL DEFAULT 'confirmee'
         CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
 );
@@ -97,6 +98,136 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_places_reservees_actives
     WHERE active = 1;
 CREATE INDEX IF NOT EXISTS idx_places_reservees_ligne
     ON places_reservees(ligne_commande_id);
+
+CREATE TABLE IF NOT EXISTS paiements (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    commande_id INTEGER NOT NULL UNIQUE,
+    montant INTEGER NOT NULL CHECK (montant > 0),
+    mode TEXT NOT NULL DEFAULT 'especes' CHECK (mode = 'especes'),
+    date_paiement TEXT NOT NULL,
+    enregistre_par INTEGER NOT NULL,
+    FOREIGN KEY (commande_id) REFERENCES commandes(id) ON DELETE RESTRICT,
+    FOREIGN KEY (enregistre_par) REFERENCES utilisateurs(id) ON DELETE RESTRICT
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_montant_integral
+BEFORE INSERT ON paiements
+WHEN NEW.montant <> (
+    SELECT COALESCE(SUM(quantite * prix_unitaire), 0)
+    FROM lignes_commande WHERE commande_id = NEW.commande_id
+)
+BEGIN
+    SELECT RAISE(ABORT, 'Le paiement doit couvrir le montant intégral de la commande.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_commande_non_annulee
+BEFORE INSERT ON paiements
+WHEN (SELECT statut FROM commandes WHERE id = NEW.commande_id) = 'annulee'
+BEGIN
+    SELECT RAISE(ABORT, 'Une commande annulée ne peut pas être payée.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_agent_autorise
+BEFORE INSERT ON paiements
+WHEN (SELECT role FROM utilisateurs WHERE id = NEW.enregistre_par)
+     NOT IN ('administrateur', 'gestionnaire')
+BEGIN
+    SELECT RAISE(ABORT, 'Seul le personnel autorisé peut enregistrer un paiement.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_date_locale
+BEFORE INSERT ON paiements
+WHEN strftime('%Y-%m-%d %H:%M:%S', NEW.date_paiement) IS NOT NEW.date_paiement
+BEGIN
+    SELECT RAISE(ABORT, 'La date du paiement doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_immutable_update
+BEFORE UPDATE ON paiements
+BEGIN
+    SELECT RAISE(ABORT, 'Un paiement enregistré ne peut pas être modifié.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_paiement_immutable_delete
+BEFORE DELETE ON paiements
+BEGIN
+    SELECT RAISE(ABORT, 'Un paiement enregistré ne peut pas être supprimé.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_commande_payee_non_annulable
+BEFORE UPDATE OF statut ON commandes
+WHEN NEW.statut = 'annulee'
+ AND EXISTS (SELECT 1 FROM paiements WHERE commande_id = OLD.id)
+BEGIN
+    SELECT RAISE(ABORT, 'Une commande payée ne peut pas être annulée.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_commande_echeance_locale_insert
+BEFORE INSERT ON commandes
+WHEN NEW.date_limite_paiement IS NOT NULL
+ AND strftime('%Y-%m-%d %H:%M:%S', NEW.date_limite_paiement) IS NOT NEW.date_limite_paiement
+BEGIN
+    SELECT RAISE(ABORT, 'L’échéance doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_commande_echeance_locale_update
+BEFORE UPDATE OF date_limite_paiement ON commandes
+WHEN NEW.date_limite_paiement IS NOT NULL
+ AND strftime('%Y-%m-%d %H:%M:%S', NEW.date_limite_paiement) IS NOT NEW.date_limite_paiement
+BEGIN
+    SELECT RAISE(ABORT, 'L’échéance doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ligne_commande_payee_non_modifiable_insert
+BEFORE INSERT ON lignes_commande
+WHEN EXISTS (SELECT 1 FROM paiements WHERE commande_id = NEW.commande_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Les lignes d’une commande payée ne peuvent pas être modifiées.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ligne_commande_payee_non_modifiable_update
+BEFORE UPDATE ON lignes_commande
+WHEN EXISTS (SELECT 1 FROM paiements WHERE commande_id = OLD.commande_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Les lignes d’une commande payée ne peuvent pas être modifiées.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_ligne_commande_payee_non_modifiable_delete
+BEFORE DELETE ON lignes_commande
+WHEN EXISTS (SELECT 1 FROM paiements WHERE commande_id = OLD.commande_id)
+BEGIN
+    SELECT RAISE(ABORT, 'Les lignes d’une commande payée ne peuvent pas être modifiées.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_produit_prix_positif_insert
+BEFORE INSERT ON produits
+WHEN NEW.prix <= 0
+BEGIN
+    SELECT RAISE(ABORT, 'Le tarif du départ doit être supérieur à zéro.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_produit_prix_positif_update
+BEFORE UPDATE OF prix ON produits
+WHEN NEW.prix <= 0
+BEGIN
+    SELECT RAISE(ABORT, 'Le tarif du départ doit être supérieur à zéro.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_produit_date_locale_insert
+BEFORE INSERT ON produits
+WHEN NEW.date_depart <> ''
+ AND strftime('%Y-%m-%d %H:%M:%S', NEW.date_depart) IS NOT NEW.date_depart
+BEGIN
+    SELECT RAISE(ABORT, 'La date du départ doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
+
+CREATE TRIGGER IF NOT EXISTS trg_produit_date_locale_update
+BEFORE UPDATE OF date_depart ON produits
+WHEN NEW.date_depart <> ''
+ AND strftime('%Y-%m-%d %H:%M:%S', NEW.date_depart) IS NOT NEW.date_depart
+BEGIN
+    SELECT RAISE(ABORT, 'La date du départ doit utiliser le format local YYYY-MM-DD HH:MM:SS.');
+END;
 
 CREATE TRIGGER IF NOT EXISTS trg_place_reservee_dans_capacite
 BEFORE INSERT ON places_reservees

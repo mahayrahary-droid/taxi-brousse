@@ -2,6 +2,20 @@
 
 function migrateDatabase(PDO $database, string $schemaPath): void
 {
+    $productTableExists = $database->query(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'produits'"
+    )->fetchColumn();
+    if ($productTableExists) {
+        $zeroPriceCount = (int) $database->query(
+            'SELECT COUNT(*) FROM produits WHERE prix <= 0'
+        )->fetchColumn();
+        if ($zeroPriceCount > 0) {
+            throw new RuntimeException(
+                'La migration est arrêtée : corrigez manuellement les départs dont le tarif est nul ou négatif avant de continuer.'
+            );
+        }
+    }
+
     $clientsTableExists = $database->query(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'clients'"
     )->fetchColumn();
@@ -37,6 +51,13 @@ function migrateDatabase(PDO $database, string $schemaPath): void
         if (!in_array($columnName, array_column($columns, 'name'), true)) {
             $database->exec('ALTER TABLE ' . $table . ' ADD COLUMN ' . $columnName . ' TEXT');
         }
+    }
+
+    $orderColumns = $database->query('PRAGMA table_info(commandes)')->fetchAll(PDO::FETCH_ASSOC);
+    $existingOrderColumns = array_column($orderColumns, 'name');
+    if (!in_array('date_limite_paiement', $existingOrderColumns, true)) {
+        // Les échéances historiques restent NULL : leurs dates et fuseaux ne sont pas toujours fiables.
+        $database->exec('ALTER TABLE commandes ADD COLUMN date_limite_paiement TEXT');
     }
 
     $productColumns = $database->query('PRAGMA table_info(produits)')->fetchAll(PDO::FETCH_ASSOC);
@@ -138,16 +159,19 @@ function migrateDatabase(PDO $database, string $schemaPath): void
                 "CREATE TABLE commandes_migration (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     client_id INTEGER,
-                    date_commande TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    statut TEXT NOT NULL DEFAULT 'en_attente'
+                    date_commande TEXT NOT NULL,
+                    date_limite_paiement TEXT,
+                    statut TEXT NOT NULL DEFAULT 'confirmee'
                         CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
                     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
                 )"
             );
             $database->exec(
-                'INSERT INTO commandes_migration (id, client_id, date_commande, statut)
-                 SELECT id, client_id, date_commande, statut FROM commandes'
+                'INSERT INTO commandes_migration
+                    (id, client_id, date_commande, date_limite_paiement, statut)
+                 SELECT id, client_id, date_commande, date_limite_paiement, statut FROM commandes'
             );
+            $database->exec('DROP TRIGGER IF EXISTS trg_paiement_commande_non_annulee');
             $database->exec('DROP TABLE commandes');
             $database->exec('ALTER TABLE commandes_migration RENAME TO commandes');
             $database->exec(
