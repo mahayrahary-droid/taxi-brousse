@@ -31,6 +31,12 @@
                     <a class="sidebar-link <?= $currentPath === '/profile' ? 'active' : '' ?>" href="/profile" <?= $currentPath === '/profile' ? 'aria-current="page"' : '' ?>>
                         <span class="nav-symbol" aria-hidden="true">P</span> Mon profil
                     </a>
+                    <a class="sidebar-link <?= $currentPath === '/emails' || str_starts_with($currentPath, '/emails/') ? 'active' : '' ?>" href="/emails" <?= $currentPath === '/emails' || str_starts_with($currentPath, '/emails/') ? 'aria-current="page"' : '' ?>>
+                        <span class="nav-symbol" aria-hidden="true">M</span> Boîte de réception
+                        <?php if ($unreadEmailCount > 0): ?>
+                            <span class="badge rounded-pill text-bg-warning ms-auto" aria-label="<?= (int) $unreadEmailCount ?> message(s) non lu(s)"><?= (int) $unreadEmailCount ?></span>
+                        <?php endif; ?>
+                    </a>
                     <?php if ($user['role'] === 'administrateur'): ?>
                         <a class="sidebar-link <?= $currentPath === '/admin/gestionnaires' ? 'active' : '' ?>" href="/admin/gestionnaires" <?= $currentPath === '/admin/gestionnaires' ? 'aria-current="page"' : '' ?>>
                             <span class="nav-symbol" aria-hidden="true">G</span> Gestionnaires

@@ -110,6 +110,52 @@ CREATE TABLE IF NOT EXISTS paiements (
     FOREIGN KEY (enregistre_par) REFERENCES utilisateurs(id) ON DELETE RESTRICT
 );
 
+CREATE TABLE IF NOT EXISTS emails (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    utilisateur_id INTEGER NOT NULL,
+    destinataire_email TEXT NOT NULL,
+    sujet TEXT NOT NULL,
+    contenu TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN (
+        'compte_creation', 'compte_modification', 'mot_de_passe',
+        'reservation_confirmation', 'reservation_annulation',
+        'paiement_enregistre', 'paiement_retard'
+    )),
+    date_creation TEXT NOT NULL,
+    lu INTEGER NOT NULL DEFAULT 0 CHECK (lu IN (0, 1)),
+    -- Référence de déduplication; ne bloque pas les opérations métier sur les commandes.
+    commande_id INTEGER,
+    CHECK ((type = 'paiement_retard' AND commande_id IS NOT NULL)
+        OR (type <> 'paiement_retard' AND commande_id IS NULL)),
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_emails_utilisateur_date
+    ON emails(utilisateur_id, date_creation DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_emails_utilisateur_lu
+    ON emails(utilisateur_id, lu);
+CREATE INDEX IF NOT EXISTS idx_emails_type_date
+    ON emails(type, date_creation DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_emails_retard_commande_unique
+    ON emails(commande_id) WHERE type = 'paiement_retard';
+
+CREATE TABLE IF NOT EXISTS password_resets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    utilisateur_id INTEGER NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    email_id INTEGER,
+    date_creation TEXT NOT NULL,
+    date_expiration TEXT NOT NULL,
+    date_utilisation TEXT,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    FOREIGN KEY (email_id) REFERENCES emails(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_resets_utilisateur_date
+    ON password_resets(utilisateur_id, date_creation DESC);
+CREATE INDEX IF NOT EXISTS idx_password_resets_expiration
+    ON password_resets(date_expiration);
+
 CREATE TRIGGER IF NOT EXISTS trg_paiement_montant_integral
 BEFORE INSERT ON paiements
 WHEN NEW.montant <> (

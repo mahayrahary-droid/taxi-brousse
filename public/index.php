@@ -25,13 +25,17 @@ require dirname(__DIR__) . '/app/models/Categorie.php';
 require dirname(__DIR__) . '/app/models/Produit.php';
 require dirname(__DIR__) . '/app/models/Commande.php';
 require dirname(__DIR__) . '/app/models/Paiement.php';
+require dirname(__DIR__) . '/app/models/Email.php';
+require dirname(__DIR__) . '/app/models/PasswordReset.php';
 require dirname(__DIR__) . '/app/models/Dashboard.php';
 require dirname(__DIR__) . '/app/controllers/auth_helpers.php';
 require dirname(__DIR__) . '/app/controllers/auth.php';
+require dirname(__DIR__) . '/app/controllers/password_reset.php';
 require dirname(__DIR__) . '/app/controllers/clients.php';
 require dirname(__DIR__) . '/app/controllers/catalogue.php';
 require dirname(__DIR__) . '/app/controllers/commandes.php';
 require dirname(__DIR__) . '/app/controllers/paiements.php';
+require dirname(__DIR__) . '/app/controllers/emails.php';
 
 Flight::map('notFound', function () {
     renderNotFoundPage();

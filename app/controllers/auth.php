@@ -62,6 +62,7 @@ Flight::route('POST /register', function () {
 
                 return $userId;
             });
+            Email::notifyAccount($database, $userId, 'compte_creation');
             $_SESSION['user_id'] = $userId;
             session_regenerate_id(true);
             $_SESSION['flash_message'] = 'Votre compte a été créé.';
@@ -235,6 +236,12 @@ Flight::route('POST /profile', function () {
                 throw $exception;
             }
 
+            if ($profileChanged) {
+                Email::notifyAccount($database, (int) $user['id'], 'compte_modification');
+            }
+            if ($passwordChanged) {
+                Email::notifyAccount($database, (int) $user['id'], 'mot_de_passe');
+            }
             if ($passwordChanged) {
                 session_regenerate_id(true);
             }
@@ -301,13 +308,13 @@ Flight::route('POST /admin/gestionnaires', function () {
         if (Utilisateur::emailExists($database, $email)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
-            AuditLog::transaction($database, function () use (
+            $managerId = AuditLog::transaction($database, function () use (
                 $database,
                 $actor,
                 $name,
                 $email,
                 $password
-            ): void {
+            ): int {
                 $managerId = Utilisateur::createManager($database, trim($name), $email, $password);
                 AuditLog::record(
                     $database,
@@ -316,7 +323,10 @@ Flight::route('POST /admin/gestionnaires', function () {
                     'utilisateur',
                     $managerId
                 );
+
+                return $managerId;
             });
+            Email::notifyAccount($database, $managerId, 'compte_creation');
             $_SESSION['flash_message'] = 'Le compte gestionnaire a été créé.';
             Flight::redirect('/admin/gestionnaires');
             return;
@@ -395,13 +405,13 @@ Flight::route('POST /admin/utilisateurs', function () {
         if (Utilisateur::emailExists($database, $email)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
-            AuditLog::transaction($database, function () use (
+            $userId = AuditLog::transaction($database, function () use (
                 $database,
                 $actor,
                 $name,
                 $email,
                 $password
-            ): void {
+            ): int {
                 $userId = Utilisateur::createUser($database, $name, $email, $password);
                 AuditLog::record(
                     $database,
@@ -410,7 +420,10 @@ Flight::route('POST /admin/utilisateurs', function () {
                     'utilisateur',
                     $userId
                 );
+
+                return $userId;
             });
+            Email::notifyAccount($database, $userId, 'compte_creation');
             $_SESSION['flash_message'] = 'Le compte utilisateur a été créé.';
             Flight::redirect('/admin/utilisateurs');
             return;
@@ -492,6 +505,8 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
         if (Utilisateur::emailInUse($database, $email, $userId)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
+            $accountChanged = $name !== $account['nom']
+                || strcasecmp($email, $account['email']) !== 0;
             $database->beginTransaction();
 
             try {
@@ -516,6 +531,9 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
                 throw $exception;
             }
 
+            if ($accountChanged) {
+                Email::notifyAccount($database, $userId, 'compte_modification');
+            }
             $_SESSION['flash_message'] = 'Le compte utilisateur a été modifié.';
             Flight::redirect('/admin/utilisateurs');
             return;

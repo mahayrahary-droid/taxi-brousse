@@ -144,6 +144,7 @@ Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pi
 
 ## Niveau 3 — Avancé (si le temps le permet)
 
+- [x] **Ensemble :** ajouter une boîte de réception d'e-mails simulés locaux pour les événements de compte, réservation et paiement, avec contrôle des accès.
 - [ ] **Mikoja (ETU 3923) :** réinitialiser le mot de passe par e-mail.
 - [x] **Ensemble :** conserver un historique des changements importants (comptes, clients, catégories, voyages et réservations) dans `audit_logs`; journal consultable à `/admin/journal`.
 - [x] **mahayrahary-droid (ETU 4128) :** ajouter une corbeille et une suppression logique pour les clients et les voyages; restauration disponible à `/corbeille`.

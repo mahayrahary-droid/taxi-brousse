@@ -65,6 +65,7 @@ Flight::route('POST /commandes/@id/paiement', function ($id) {
         return;
     }
 
+    Email::notifyPayment($database, (int) $paymentId);
     $_SESSION['flash_message'] = 'Le paiement en espèces a été enregistré.';
     Flight::redirect('/paiements/' . $paymentId . '/recu');
 });

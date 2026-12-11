@@ -67,6 +67,9 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
 {
     $user = currentUser();
     $csrfToken = csrfToken();
+    $unreadEmailCount = $user === null
+        ? 0
+        : Email::unreadCount(Flight::app()->get('db'), (int) $user['id']);
     $error = $data['error'] ?? '';
     $latestUsers = $data['latestUsers'] ?? [];
     $clientCount = $data['clientCount'] ?? null;
@@ -84,6 +87,9 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
     $orderLines = $data['orderLines'] ?? [];
     $payment = $data['payment'] ?? null;
     $receipt = $data['receipt'] ?? null;
+    $emails = $data['emails'] ?? [];
+    $email = $data['email'] ?? null;
+    $emailCategory = $data['emailCategory'] ?? '';
     $paymentStatus = $data['paymentStatus'] ?? '';
     $isPaymentLate = $data['isPaymentLate'] ?? false;
     $orderStatuses = $data['orderStatuses'] ?? [];
