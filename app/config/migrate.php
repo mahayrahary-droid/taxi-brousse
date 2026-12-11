@@ -37,6 +37,9 @@ function migrateDatabase(PDO $database, string $schemaPath): void
         }
     }
 
+    // Remplace l'ancien index global par un index de déduplication par destinataire.
+    $database->exec('DROP INDEX IF EXISTS idx_emails_retard_commande_unique');
+
     $schema = file_get_contents($schemaPath);
     if ($schema === false) {
         throw new RuntimeException('Impossible de lire le schéma de la base de données.');

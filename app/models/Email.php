@@ -34,6 +34,8 @@ class Email
         self::notifySafely($database, static function () use ($database, $userId, $event, $messages): void {
             self::insert($database, $userId, $event, $messages[$event][0], $messages[$event][1]);
         });
+
+        self::notifyAdministratorsOfAccountEvent($database, $userId, $event);
     }
 
     public static function passwordResetMessage(): string
@@ -47,13 +49,36 @@ class Email
 
     public static function createPasswordReset(PDO $database, int $userId): int
     {
-        return self::insert(
+        $emailId = self::insert(
             $database,
             $userId,
             'mot_de_passe',
             self::PASSWORD_RESET_SUBJECT,
             self::passwordResetMessage()
         );
+
+        self::notifySafely($database, static function () use ($database, $userId): void {
+            $account = self::accountSummary($database, $userId);
+            if ($account === null) {
+                return;
+            }
+
+            self::insertForRole(
+                $database,
+                'administrateur',
+                'mot_de_passe',
+                'Demande de réinitialisation de mot de passe',
+                sprintf(
+                    '%s (%s) a demandé la réinitialisation de son mot de passe.',
+                    $account['nom'],
+                    $account['email']
+                ),
+                null,
+                $userId
+            );
+        });
+
+        return $emailId;
     }
 
     public static function notifyReservation(PDO $database, int $orderId, string $event): void
@@ -68,29 +93,48 @@ class Email
                 'Votre réservation #%d a été annulée.',
             ],
         ];
-        if (!isset($messages[$event])) {
+        $managerMessages = [
+            'reservation_confirmation' => [
+                'Nouvelle réservation confirmée',
+                'La réservation #%d du client %s a été confirmée.',
+            ],
+            'reservation_annulation' => [
+                'Réservation annulée',
+                'La réservation #%d du client %s a été annulée.',
+            ],
+        ];
+        if (!isset($messages[$event]) || !isset($managerMessages[$event])) {
             return;
         }
 
-        self::notifySafely($database, static function () use ($database, $orderId, $event, $messages): void {
-            $statement = $database->prepare(
-                'SELECT c.utilisateur_id
-                 FROM commandes co
-                 JOIN clients c ON c.id = co.client_id
-                 WHERE co.id = :order_id'
-            );
-            $statement->execute(['order_id' => $orderId]);
-            $userId = $statement->fetchColumn();
-            if ($userId === false || $userId === null) {
+        self::notifySafely($database, static function () use (
+            $database,
+            $orderId,
+            $event,
+            $messages,
+            $managerMessages
+        ): void {
+            $order = self::orderSummary($database, $orderId);
+            if ($order === null) {
                 return;
             }
 
-            self::insert(
+            if ($order['utilisateur_id'] !== null) {
+                self::insert(
+                    $database,
+                    (int) $order['utilisateur_id'],
+                    $event,
+                    $messages[$event][0],
+                    sprintf($messages[$event][1], $orderId)
+                );
+            }
+
+            self::insertForRole(
                 $database,
-                (int) $userId,
+                'gestionnaire',
                 $event,
-                $messages[$event][0],
-                sprintf($messages[$event][1], $orderId)
+                $managerMessages[$event][0],
+                sprintf($managerMessages[$event][1], $orderId, $order['client_nom'])
             );
         });
     }
@@ -98,37 +142,77 @@ class Email
     public static function notifyPayment(PDO $database, int $paymentId): void
     {
         self::notifySafely($database, static function () use ($database, $paymentId): void {
-            $statement = $database->prepare(
-                'SELECT pa.commande_id, pa.montant, pa.date_paiement, c.utilisateur_id
-                 FROM paiements pa
-                 JOIN commandes co ON co.id = pa.commande_id
-                 JOIN clients c ON c.id = co.client_id
-                 WHERE pa.id = :payment_id'
-            );
-            $statement->execute(['payment_id' => $paymentId]);
-            $payment = $statement->fetch(PDO::FETCH_ASSOC);
-            if (!$payment || $payment['utilisateur_id'] === null) {
+            $payment = self::paymentSummary($database, $paymentId);
+            if ($payment === null) {
                 return;
             }
 
-            self::insert(
+            if ($payment['utilisateur_id'] !== null) {
+                self::insert(
+                    $database,
+                    (int) $payment['utilisateur_id'],
+                    'paiement_enregistre',
+                    'Votre paiement a été enregistré',
+                    sprintf(
+                        'Le paiement en espèces de %s Ar pour la réservation #%d a été enregistré le %s.',
+                        number_format((int) $payment['montant'], 0, ',', ' '),
+                        (int) $payment['commande_id'],
+                        $payment['date_paiement']
+                    )
+                );
+            }
+
+            self::insertForRole(
                 $database,
-                (int) $payment['utilisateur_id'],
+                'gestionnaire',
                 'paiement_enregistre',
-                'Votre paiement a été enregistré',
+                'Paiement enregistré',
                 sprintf(
-                    'Le paiement en espèces de %s Ar pour la réservation #%d a été enregistré le %s.',
+                    'Le paiement de %s Ar pour la réservation #%d du client %s a été enregistré.',
                     number_format((int) $payment['montant'], 0, ',', ' '),
                     (int) $payment['commande_id'],
-                    $payment['date_paiement']
+                    $payment['client_nom']
                 )
             );
         });
     }
 
-    public static function generateLatePaymentNotifications(PDO $database, int $userId): void
+    public static function generateLatePaymentNotifications(PDO $database, array $user): void
     {
-        self::notifySafely($database, static function () use ($database, $userId): void {
+        $role = $user['role'] ?? '';
+        if ($role === 'administrateur') {
+            return;
+        }
+
+        self::notifySafely($database, static function () use ($database, $user, $role): void {
+            $now = DateMetier::nowForDatabase();
+
+            if ($role === 'gestionnaire') {
+                $statement = $database->prepare(
+                    "INSERT OR IGNORE INTO emails
+                        (utilisateur_id, destinataire_email, sujet, contenu, type, date_creation, commande_id)
+                     SELECT u.id, u.email,
+                            'Réservation en retard de paiement',
+                            'La réservation #' || co.id || ' du client ' || c.nom || ' est en retard de paiement.',
+                            'paiement_retard', :created_at, co.id
+                     FROM commandes co
+                     JOIN clients c ON c.id = co.client_id
+                     JOIN utilisateurs u ON u.role = 'gestionnaire'
+                     WHERE co.statut IN ('en_attente', 'confirmee')
+                       AND co.date_limite_paiement IS NOT NULL
+                       AND co.date_limite_paiement < :now
+                       AND NOT EXISTS (
+                           SELECT 1 FROM paiements pa WHERE pa.commande_id = co.id
+                       )"
+                );
+                $statement->execute([
+                    'created_at' => $now,
+                    'now' => $now,
+                ]);
+
+                return;
+            }
+
             $statement = $database->prepare(
                 "INSERT OR IGNORE INTO emails
                     (utilisateur_id, destinataire_email, sujet, contenu, type, date_creation, commande_id)
@@ -148,10 +232,9 @@ class Email
                        SELECT 1 FROM paiements pa WHERE pa.commande_id = co.id
                    )"
             );
-            $now = DateMetier::nowForDatabase();
             $statement->execute([
                 'created_at' => $now,
-                'user_id' => $userId,
+                'user_id' => (int) $user['id'],
                 'now' => $now,
             ]);
         });
@@ -160,13 +243,9 @@ class Email
     public static function paginate(PDO $database, array $user, string $category, int $requestedPage): array
     {
         $pageSize = 20;
-        $conditions = [];
-        $parameters = [];
+        $conditions = ['utilisateur_id = :user_id'];
+        $parameters = ['user_id' => (int) $user['id']];
 
-        if (($user['role'] ?? '') !== 'administrateur') {
-            $conditions[] = 'utilisateur_id = :user_id';
-            $parameters['user_id'] = (int) $user['id'];
-        }
         if (isset(self::CATEGORY_TYPES[$category])) {
             $types = self::CATEGORY_TYPES[$category];
             $placeholders = [];
@@ -178,7 +257,7 @@ class Email
             $conditions[] = 'type IN (' . implode(', ', $placeholders) . ')';
         }
 
-        $where = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+        $where = ' WHERE ' . implode(' AND ', $conditions);
         $countStatement = $database->prepare('SELECT COUNT(*) FROM emails' . $where);
         $countStatement->execute($parameters);
         $total = (int) $countStatement->fetchColumn();
@@ -207,14 +286,13 @@ class Email
 
     public static function findVisible(PDO $database, array $user, int $emailId): ?array
     {
-        $sql = 'SELECT * FROM emails WHERE id = :id';
-        $parameters = ['id' => $emailId];
-        if (($user['role'] ?? '') !== 'administrateur') {
-            $sql .= ' AND utilisateur_id = :user_id';
-            $parameters['user_id'] = (int) $user['id'];
-        }
-        $statement = $database->prepare($sql);
-        $statement->execute($parameters);
+        $statement = $database->prepare(
+            'SELECT * FROM emails WHERE id = :id AND utilisateur_id = :user_id'
+        );
+        $statement->execute([
+            'id' => $emailId,
+            'user_id' => (int) $user['id'],
+        ]);
         $email = $statement->fetch(PDO::FETCH_ASSOC);
 
         return $email ?: null;
@@ -252,12 +330,143 @@ class Email
         return match ($type) {
             'compte_creation' => 'Création de compte',
             'compte_modification' => 'Modification du compte',
-            'mot_de_passe' => 'Changement du mot de passe',
+            'mot_de_passe' => 'Sécurité du compte',
             'reservation_confirmation' => 'Confirmation de réservation',
             'reservation_annulation' => 'Annulation de réservation',
             'paiement_enregistre' => 'Paiement enregistré',
             'paiement_retard' => 'Paiement en retard',
             default => 'Notification',
+        };
+    }
+
+    private static function notifyAdministratorsOfAccountEvent(
+        PDO $database,
+        int $userId,
+        string $event
+    ): void {
+        $messages = [
+            'compte_creation' => [
+                'Nouveau compte créé',
+                'Un compte %s a été créé : %s (%s).',
+            ],
+            'compte_modification' => [
+                'Compte modifié',
+                'Les informations du compte de %s (%s) ont été modifiées.',
+            ],
+            'mot_de_passe' => [
+                'Mot de passe modifié',
+                'Le mot de passe du compte de %s (%s) a été modifié.',
+            ],
+        ];
+        if (!isset($messages[$event])) {
+            return;
+        }
+
+        self::notifySafely($database, static function () use ($database, $userId, $event, $messages): void {
+            $account = self::accountSummary($database, $userId);
+            if ($account === null) {
+                return;
+            }
+
+            $content = $event === 'compte_creation'
+                ? sprintf(
+                    $messages[$event][1],
+                    self::roleLabel((string) $account['role']),
+                    $account['nom'],
+                    $account['email']
+                )
+                : sprintf($messages[$event][1], $account['nom'], $account['email']);
+
+            self::insertForRole(
+                $database,
+                'administrateur',
+                $event,
+                $messages[$event][0],
+                $content,
+                null,
+                $userId
+            );
+        });
+    }
+
+    private static function accountSummary(PDO $database, int $userId): ?array
+    {
+        $statement = $database->prepare(
+            'SELECT nom, email, role FROM utilisateurs WHERE id = :id'
+        );
+        $statement->execute(['id' => $userId]);
+        $account = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $account ?: null;
+    }
+
+    private static function orderSummary(PDO $database, int $orderId): ?array
+    {
+        $statement = $database->prepare(
+            'SELECT c.utilisateur_id, c.nom AS client_nom
+             FROM commandes co
+             JOIN clients c ON c.id = co.client_id
+             WHERE co.id = :order_id'
+        );
+        $statement->execute(['order_id' => $orderId]);
+        $order = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $order ?: null;
+    }
+
+    private static function paymentSummary(PDO $database, int $paymentId): ?array
+    {
+        $statement = $database->prepare(
+            'SELECT pa.commande_id, pa.montant, pa.date_paiement,
+                    c.utilisateur_id, c.nom AS client_nom
+             FROM paiements pa
+             JOIN commandes co ON co.id = pa.commande_id
+             JOIN clients c ON c.id = co.client_id
+             WHERE pa.id = :payment_id'
+        );
+        $statement->execute(['payment_id' => $paymentId]);
+        $payment = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $payment ?: null;
+    }
+
+    private static function insertForRole(
+        PDO $database,
+        string $role,
+        string $type,
+        string $subject,
+        string $content,
+        ?int $orderId = null,
+        ?int $excludeUserId = null
+    ): void {
+        $sql = 'SELECT id FROM utilisateurs WHERE role = :role';
+        $parameters = ['role' => $role];
+        if ($excludeUserId !== null) {
+            $sql .= ' AND id <> :exclude_user_id';
+            $parameters['exclude_user_id'] = $excludeUserId;
+        }
+        $statement = $database->prepare($sql);
+        $statement->execute($parameters);
+        $recipientIds = $statement->fetchAll(PDO::FETCH_COLUMN);
+
+        foreach ($recipientIds as $recipientId) {
+            self::insert(
+                $database,
+                (int) $recipientId,
+                $type,
+                $subject,
+                $content,
+                $orderId
+            );
+        }
+    }
+
+    private static function roleLabel(string $role): string
+    {
+        return match ($role) {
+            'administrateur' => 'administrateur',
+            'gestionnaire' => 'gestionnaire',
+            default => 'utilisateur',
         };
     }
 

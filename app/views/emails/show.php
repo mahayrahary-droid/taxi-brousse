@@ -22,10 +22,6 @@ $formattedDate = $createdAt === null
             <dd class="col-sm-9"><?= escape($email['sujet']) ?></dd>
             <dt class="col-sm-3">Date</dt>
             <dd class="col-sm-9"><?= escape($formattedDate) ?></dd>
-            <?php if ($user['role'] === 'administrateur' && (int) $email['utilisateur_id'] !== (int) $user['id']): ?>
-                <dt class="col-sm-3">État du destinataire</dt>
-                <dd class="col-sm-9"><?= (int) $email['lu'] === 1 ? 'Lu' : 'Non lu' ?></dd>
-            <?php endif; ?>
         </dl>
         <div class="border rounded p-3 mb-4"><p class="mb-0"><?= nl2br(escape($email['contenu'])) ?></p></div>
         <?php if ((int) $email['utilisateur_id'] === (int) $user['id'] && (int) $email['lu'] === 0): ?>

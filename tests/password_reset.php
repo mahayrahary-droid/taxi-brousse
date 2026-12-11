@@ -84,6 +84,8 @@ $userAId = Utilisateur::create($database, 'Alice', 'alice@example.test', 'old-pa
 $userBId = Utilisateur::create($database, 'Bob', 'bob@example.test', 'old-password-B');
 $userCId = Utilisateur::create($database, 'Chloé', 'chloe@example.test', 'old-password-C');
 $userDId = Utilisateur::create($database, 'David', 'david@example.test', 'old-password-D');
+$adminId = Utilisateur::create($database, 'Administrateur', 'admin@example.test', 'admin-password', 'administrateur');
+$managerId = Utilisateur::create($database, 'Gestionnaire', 'manager@example.test', 'manager-password', 'gestionnaire');
 
 // 1. Demande avec une adresse existante.
 $existingRequest = $requestReset('alice@example.test', 'csrf-existing');
@@ -123,6 +125,39 @@ $assert(
 $assert(
     !str_contains($resetEmail['contenu'], $realToken),
     'The reset token must never be stored in clear text in the email table.'
+);
+
+// L'administrateur est informé de la demande, sans recevoir le jeton ni le message privé.
+$adminNoticeStatement = $database->prepare(
+    "SELECT sujet, contenu FROM emails
+     WHERE utilisateur_id = :admin_id
+       AND type = 'mot_de_passe'
+       AND contenu LIKE :content"
+);
+$adminNoticeStatement->execute([
+    'admin_id' => $adminId,
+    'content' => '%alice@example.test%demandé la réinitialisation%',
+]);
+$adminNotice = $adminNoticeStatement->fetch(PDO::FETCH_ASSOC);
+$assert($adminNotice !== false, 'The administrator should receive a reset-request notification.');
+$assert(
+    str_contains($adminNotice['contenu'], 'Alice')
+    && str_contains($adminNotice['contenu'], 'a demandé la réinitialisation de son mot de passe')
+    && !str_contains($adminNotice['contenu'], $realToken),
+    'The administrator notification must be informative and must never contain the reset token.'
+);
+$assert(
+    (int) $database->query(
+        "SELECT COUNT(*) FROM emails
+         WHERE utilisateur_id = $managerId
+           AND type = 'mot_de_passe'
+           AND contenu LIKE '%demandé la réinitialisation%'"
+    )->fetchColumn() === 0,
+    'Managers must not receive password reset-request notifications.'
+);
+$assert(
+    Email::findVisible($database, ['id' => $adminId, 'role' => 'administrateur'], $realEmailId) === null,
+    'The administrator must not access the user’s private reset email.'
 );
 
 $resetRow = $database->prepare(

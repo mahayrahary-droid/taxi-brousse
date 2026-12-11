@@ -136,8 +136,8 @@ CREATE INDEX IF NOT EXISTS idx_emails_utilisateur_lu
     ON emails(utilisateur_id, lu);
 CREATE INDEX IF NOT EXISTS idx_emails_type_date
     ON emails(type, date_creation DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_emails_retard_commande_unique
-    ON emails(commande_id) WHERE type = 'paiement_retard';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_emails_retard_commande_utilisateur_unique
+    ON emails(commande_id, utilisateur_id) WHERE type = 'paiement_retard';
 
 CREATE TABLE IF NOT EXISTS password_resets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

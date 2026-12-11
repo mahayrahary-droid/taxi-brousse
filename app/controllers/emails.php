@@ -3,7 +3,7 @@
 Flight::route('GET /emails', function () {
     $user = requireLogin();
     $database = Flight::app()->get('db');
-    Email::generateLatePaymentNotifications($database, (int) $user['id']);
+    Email::generateLatePaymentNotifications($database, $user);
 
     $category = $_GET['categorie'] ?? '';
     if (!is_string($category) || !in_array($category, ['', 'compte', 'reservation', 'paiement'], true)) {

@@ -1,8 +1,26 @@
+<?php
+$role = $user['role'] ?? 'utilisateur';
+$categoryOptions = ['' => 'Toutes les catégories'];
+$inboxDescription = 'Retrouvez ici les notifications liées à votre compte, vos réservations et vos paiements.';
+
+if ($role === 'administrateur') {
+    $categoryOptions['compte'] = 'Comptes et sécurité';
+    $inboxDescription = 'Retrouvez ici les notifications de sécurité, les demandes de réinitialisation et les événements importants concernant les comptes.';
+} elseif ($role === 'gestionnaire') {
+    $categoryOptions['reservation'] = 'Réservations';
+    $categoryOptions['paiement'] = 'Paiements';
+    $inboxDescription = 'Retrouvez ici les notifications opérationnelles liées aux réservations et aux paiements.';
+} else {
+    $categoryOptions['compte'] = 'Compte';
+    $categoryOptions['reservation'] = 'Réservation';
+    $categoryOptions['paiement'] = 'Paiement';
+}
+?>
 <section class="page-heading">
     <div>
         <span class="eyebrow">Notifications</span>
         <h1>Boîte de réception</h1>
-        <p>Retrouvez ici les notifications liées à votre compte, vos réservations et vos paiements.</p>
+        <p><?= escape($inboxDescription) ?></p>
     </div>
 </section>
 
@@ -10,10 +28,9 @@
     <form class="table-tools" method="get" action="/emails">
         <label class="visually-hidden" for="email-category">Catégorie</label>
         <select class="form-select" id="email-category" name="categorie">
-            <option value="" <?= $emailCategory === '' ? 'selected' : '' ?>>Toutes les catégories</option>
-            <option value="compte" <?= $emailCategory === 'compte' ? 'selected' : '' ?>>Compte</option>
-            <option value="reservation" <?= $emailCategory === 'reservation' ? 'selected' : '' ?>>Réservation</option>
-            <option value="paiement" <?= $emailCategory === 'paiement' ? 'selected' : '' ?>>Paiement</option>
+            <?php foreach ($categoryOptions as $value => $label): ?>
+                <option value="<?= escape($value) ?>" <?= $emailCategory === $value ? 'selected' : '' ?>><?= escape($label) ?></option>
+            <?php endforeach; ?>
         </select>
         <button class="btn btn-success" type="submit">Filtrer</button>
     </form>

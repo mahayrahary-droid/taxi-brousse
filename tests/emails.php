@@ -95,7 +95,7 @@ $assert($accountMessage && $accountMessage['destinataire_email'] === 'a@example.
 Email::notifyAccount($database, $adminId, 'compte_creation');
 Email::notifyAccount($database, $managerId, 'compte_creation');
 Email::notifyAccount($database, $userBId, 'compte_creation');
-$assert(Email::unreadCount($database, $adminId) === 1, 'The administrator unread badge must count only personal messages.');
+$assert(Email::unreadCount($database, $adminId) === 4, 'The administrator unread badge must count only personal and admin-routed messages.');
 $assert(Email::unreadCount($database, $managerId) === 1, 'The manager unread badge must count only personal messages.');
 $managerMessageId = (int) $database->query(
     "SELECT id FROM emails WHERE utilisateur_id = $managerId AND type = 'compte_creation'"
@@ -120,7 +120,9 @@ $orderId = Commande::createWithLines($database, (int) $clientA['id'], [[
 $order = Commande::findById($database, $orderId);
 $assert($order && $order['statut'] === 'confirmee', 'The existing reservation creation must confirm the booking.');
 Email::notifyReservation($database, $orderId, 'reservation_confirmation');
-$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_confirmation'")->fetchColumn() === 1, 'A confirmed reservation should notify its linked user.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_confirmation' AND utilisateur_id = $userAId")->fetchColumn() === 1, 'A confirmed reservation should notify its linked user.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_confirmation' AND utilisateur_id = $managerId")->fetchColumn() === 1, 'A confirmed reservation should also notify the managers.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_confirmation' AND utilisateur_id = $adminId")->fetchColumn() === 0, 'Administrators must not receive operational reservation notifications.');
 
 $reservationEmailId = (int) $database->query(
     "SELECT id FROM emails WHERE type = 'reservation_confirmation' AND utilisateur_id = $userAId"
@@ -142,7 +144,7 @@ $_SERVER['REQUEST_URI'] = '/emails';
 ob_start();
 $inboxRoute();
 $adminInboxHtml = ob_get_clean();
-$assert(str_contains($adminInboxHtml, '/emails/' . $managerMessageId), 'The administrator inbox route should include other accounts’ messages.');
+$assert(!str_contains($adminInboxHtml, '/emails/' . $managerMessageId), 'The administrator inbox route must not expose another account’s messages.');
 $assert((int) $database->query("SELECT lu FROM emails WHERE id = $managerMessageId")->fetchColumn() === $managerReadState, 'Administrator consultation must not change another recipient’s read state.');
 
 $detailRoute = $routeCallback('GET', '/emails/@id');
@@ -184,13 +186,13 @@ $assert(!Email::markOwnAsRead($database, $userBId, $reservationEmailId), 'Anothe
 $assert(Email::findVisible($database, $userA, $reservationEmailId) !== null, 'A recipient should be able to view their own message.');
 $assert(Email::findVisible($database, $userB, $reservationEmailId) === null, 'A different user must not be able to view the message by ID.');
 $assert(Email::findVisible($database, $manager, $reservationEmailId) === null, 'A manager must not view another account message.');
-$assert(Email::findVisible($database, $admin, $reservationEmailId) !== null, 'An administrator should be able to view all messages.');
+$assert(Email::findVisible($database, $admin, $reservationEmailId) === null, 'An administrator must not view another account’s private message.');
 $assert(!Email::markOwnAsRead($database, $userBId, $reservationEmailId), 'Another user must not mark the recipient message as read.');
 $assert(!Email::markOwnAsRead($database, $adminId, $reservationEmailId), 'An administrator viewing another account message must not change its read state.');
 $assert(Email::markOwnAsRead($database, $userAId, $reservationEmailId), 'A recipient should be able to mark their own message as read.');
 $assert(Email::unreadCount($database, $userAId) === 2, 'The unread counter must count only the signed-in account’s messages.');
 $assert(Email::paginate($database, $userA, '', 1)['total'] === 4, 'A user inbox must contain only that account’s messages.');
-$assert(Email::paginate($database, $admin, '', 1)['total'] > 2, 'The administrator inbox should include messages from all accounts.');
+$assert(Email::paginate($database, $admin, '', 1)['total'] === 6, 'The administrator inbox should contain only the administrator’s own routed messages.');
 
 $failedReservationCount = (int) $database->query(
     "SELECT COUNT(*) FROM emails WHERE type = 'reservation_confirmation'"
@@ -209,7 +211,8 @@ $assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reserv
 
 $assert(Commande::changeStatus($database, $orderId, 'annulee', 'gestionnaire'), 'A manager should be able to cancel an unpaid reservation.');
 Email::notifyReservation($database, $orderId, 'reservation_annulation');
-$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_annulation'")->fetchColumn() === 1, 'A successful cancellation should create a notification.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_annulation' AND utilisateur_id = $userAId")->fetchColumn() === 1, 'A successful cancellation should notify the linked user.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_annulation' AND utilisateur_id = $managerId")->fetchColumn() === 1, 'A successful cancellation should notify the managers.');
 $assert((int) $database->query("SELECT COUNT(*) FROM places_reservees WHERE produit_id = $productId AND numero_place = 1 AND active = 0")->fetchColumn() === 1, 'Cancellation notifications must not alter the existing seat-release behavior.');
 
 $paidOrderId = Commande::createWithLines($database, (int) $clientA['id'], [[
@@ -219,7 +222,8 @@ $paidOrderId = Commande::createWithLines($database, (int) $clientA['id'], [[
 ]]);
 $paymentId = Paiement::register($database, $paidOrderId, $managerId);
 Email::notifyPayment($database, $paymentId);
-$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_enregistre'")->fetchColumn() === 1, 'A successfully registered payment should create a notification.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_enregistre' AND utilisateur_id = $userAId")->fetchColumn() === 1, 'A successfully registered payment should notify the linked user.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_enregistre' AND utilisateur_id = $managerId")->fetchColumn() === 1, 'A successfully registered payment should notify the managers.');
 
 $paymentEmailCount = (int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_enregistre'")->fetchColumn();
 try {
@@ -249,10 +253,25 @@ for ($visit = 0; $visit < 2; $visit++) {
     $lateInboxHtml = ob_get_clean();
 }
 $assert(str_contains($lateInboxHtml, 'retard de paiement'), 'Opening the inbox should detect and display overdue reservations.');
-$lateMessageCount = (int) $database->query(
-    "SELECT COUNT(*) FROM emails WHERE type = 'paiement_retard' AND commande_id = $lateOrderId"
-)->fetchColumn();
-$assert($lateMessageCount === 1, 'Opening an inbox repeatedly must create only one overdue notice per reservation.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_retard' AND commande_id = $lateOrderId AND utilisateur_id = $userAId")->fetchColumn() === 1, 'Opening a user inbox repeatedly must create only one overdue notice per reservation.');
+for ($visit = 0; $visit < 2; $visit++) {
+    $_SESSION = ['user_id' => $managerId];
+    $_GET = [];
+    $_SERVER['REQUEST_URI'] = '/emails';
+    ob_start();
+    $lateInboxRoute();
+    $managerLateInboxHtml = ob_get_clean();
+}
+$assert(str_contains($managerLateInboxHtml, 'retard de paiement'), 'Managers should see operational overdue payment notifications.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_retard' AND commande_id = $lateOrderId AND utilisateur_id = $managerId")->fetchColumn() === 1, 'Opening a manager inbox repeatedly must create only one overdue notice per reservation.');
+$_SESSION = ['user_id' => $adminId];
+$_GET = [];
+$_SERVER['REQUEST_URI'] = '/emails';
+ob_start();
+$lateInboxRoute();
+$adminLateInboxHtml = ob_get_clean();
+$assert(!str_contains($adminLateInboxHtml, 'retard de paiement'), 'Administrators must not receive operational late-payment notifications.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_retard' AND utilisateur_id = $adminId")->fetchColumn() === 0, 'Administrators must not own late-payment notifications.');
 $lateOrder = Commande::findById($database, $lateOrderId);
 $assert($lateOrder['statut'] === 'confirmee', 'An overdue notice must not change the reservation status.');
 $assert((int) $database->query("SELECT COUNT(*) FROM places_reservees WHERE ligne_commande_id IN (SELECT id FROM lignes_commande WHERE commande_id = $lateOrderId) AND active = 1")->fetchColumn() === 1, 'An overdue notice must not release reserved seats.');
@@ -264,8 +283,10 @@ $database->prepare('UPDATE commandes SET date_limite_paiement = :deadline WHERE 
     'deadline' => DateMetier::now()->modify('-1 hour')->format('Y-m-d H:i:s'),
     'id' => $orderId,
 ]);
-Email::generateLatePaymentNotifications($database, $userAId);
-$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_retard'")->fetchColumn() === 1, 'Paid and cancelled reservations must not receive late-payment notices.');
+Email::generateLatePaymentNotifications($database, $userA);
+Email::generateLatePaymentNotifications($database, $manager);
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_retard'")->fetchColumn() === 2, 'Paid and cancelled reservations must not receive late-payment notices, and each recipient must have a single copy.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'paiement_retard' AND commande_id <> $lateOrderId")->fetchColumn() === 0, 'Only the genuinely overdue reservation should produce notices.');
 
 $unlinkedClientStatement = $database->prepare('INSERT INTO clients (nom, email) VALUES (:name, :email)');
 $unlinkedClientStatement->execute(['name' => 'Sans compte', 'email' => 'no-account@example.test']);
@@ -276,7 +297,8 @@ $unlinkedOrderId = Commande::createWithLines($database, $unlinkedClientId, [[
     'places' => [3],
 ]]);
 Email::notifyReservation($database, $unlinkedOrderId, 'reservation_confirmation');
-$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_confirmation'")->fetchColumn() === 1, 'A client without a linked account must not receive an inbox message.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE destinataire_email = 'no-account@example.test'")->fetchColumn() === 0, 'A client without a linked account must not receive an inbox message.');
+$assert((int) $database->query("SELECT COUNT(*) FROM emails WHERE type = 'reservation_confirmation' AND utilisateur_id = $managerId")->fetchColumn() === 2, 'Managers should still be notified about reservations without a linked account.');
 
 $database->exec("CREATE TRIGGER reject_email_insert BEFORE INSERT ON emails BEGIN SELECT RAISE(ABORT, 'test'); END");
 $failureAccountId = Utilisateur::create($database, 'Compte sans notification', 'failure@example.test', 'password-C');
