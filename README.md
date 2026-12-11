@@ -68,9 +68,11 @@ Une réservation commence « en attente » et bloque immédiatement les sièges 
 
 ## Clients
 
-Seuls les gestionnaires et administrateurs peuvent consulter et gérer les fiches clients depuis `/clients`. Les comptes `utilisateur` ne peuvent accéder à aucune route de gestion des clients, y compris à leur fiche client liée ; ils gèrent leurs informations personnelles séparément depuis `/profile`. La recherche, le tri et les filtres sont exécutés côté serveur et la liste est paginée. Les suppressions demandent confirmation ; les commandes sont conservées et leur `client_id` devient `NULL`. Une fiche liée à un compte utilisateur ne peut pas être supprimée. Les formulaires valident les champs côté serveur et affichent les erreurs sans perdre les valeurs saisies.
+Seuls les gestionnaires et administrateurs peuvent consulter et gérer les fiches clients depuis `/clients`. Les comptes `utilisateur` ne peuvent accéder à aucune route de gestion des clients, y compris à leur fiche client liée ; ils gèrent leurs informations personnelles séparément depuis `/profile`. La recherche, le tri et les filtres sont exécutés côté serveur et la liste est paginée. L'archivage demande confirmation; les commandes restent liées à la fiche archivée et sont conservées. Une fiche liée à un compte utilisateur ne peut pas être archivée. Les formulaires valident les champs côté serveur et affichent les erreurs sans perdre les valeurs saisies.
 
 Les gestionnaires et administrateurs peuvent consulter chaque fiche à l'adresse `/clients/{id}`, avec ses coordonnées et ses commandes avec lignes. Les pages affichent des états vides et des retours de succès ou d'erreur ; les soumissions montrent un état de chargement et empêchent le double envoi. Une page 404 est affichée pour une route inconnue ou un identifiant client non accessible.
+
+L'archivage d'un client ou d'un voyage renseigne `deleted_at` au lieu d'effacer la ligne. Les éléments archivés sont exclus des listes, des choix de client et des nouvelles réservations, mais restent dans la corbeille (`/corbeille`) pour être restaurés. Les commandes et sièges historiques restent liés; l'archivage d'un voyage le désactive et sa restauration le laisse désactivé jusqu'à réactivation. Une fiche client liée à un compte utilisateur ne peut pas être archivée. La suppression définitive depuis la corbeille n'est pas proposée.
 
 ## Voyages et réservations
 
@@ -79,6 +81,10 @@ Chaque produit du catalogue représente un départ concret : itinéraire, date/h
 Les utilisateurs ordinaires créent et consultent leurs propres réservations liées à leur fiche client. Les gestionnaires et administrateurs peuvent consulter, créer et gérer les réservations de tous les clients. La réservation conserve le prix unitaire au moment de l'enregistrement; le total affiché est le nombre de sièges multiplié par ce prix. Aucun paiement n'étant enregistré, ce total n'est pas présenté comme une recette encaissée.
 
 Une migration ajoute aux départs existants une date et une capacité par défaut non réservable, puis attribue des numéros de siège aux réservations actives déjà enregistrées sans écraser les données. Pour chaque réservation existante, la capacité minimale devient le nombre de places déjà engagées; le personnel doit vérifier et corriger la capacité réelle avant d'ouvrir ce départ à la vente.
+
+## Historique des changements
+
+La table `audit_logs` conserve les changements importants : création/modification des fiches clients, catégories, voyages et comptes, archivage/restauration, création/modification des réservations et transitions de leur statut. Chaque entrée indique l'acteur, l'action, l'élément visé, la date et des détails limités aux noms de champs ou aux transitions. Aucun mot de passe, jeton ou valeur secrète n'est journalisé. Le journal est accessible aux administrateurs seulement à `/admin/journal`; les changements de statut sont enregistrés dans la même transaction que la mise à jour. La conservation automatique et la purge des entrées ne sont pas encore définies.
 
 ## Note de recherche — tableau de bord et accessibilité
 

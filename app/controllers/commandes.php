@@ -352,7 +352,12 @@ Flight::route('POST /commandes', function () {
     }
 
     try {
-        $orderId = Commande::createWithLines($database, $clientId, $validatedLines['lines']);
+        $orderId = Commande::createWithLines(
+            $database,
+            $clientId,
+            $validatedLines['lines'],
+            (int) $user['id']
+        );
     } catch (InvalidArgumentException|DomainException $exception) {
         Flight::app()->response()->status(
             $exception instanceof DomainException ? 409 : 422
@@ -462,7 +467,12 @@ Flight::route('POST /commandes/@id/modifier', function ($id) {
     }
 
     try {
-        Commande::updatePendingLines($database, (int) $orderId, $validatedLines['lines']);
+        Commande::updatePendingLines(
+            $database,
+            (int) $orderId,
+            $validatedLines['lines'],
+            (int) $user['id']
+        );
     } catch (InvalidArgumentException|DomainException $exception) {
         Flight::app()->response()->status(409);
         renderOrderForm(
@@ -481,17 +491,18 @@ Flight::route('POST /commandes/@id/modifier', function ($id) {
 });
 
 Flight::route('POST /commandes/@id/statut', function ($id) {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $orderId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $newStatus = $_POST['statut'] ?? '';
     if ($orderId === false || !is_string($newStatus)) {
         renderNotFoundPage();
         return;
     }
+    $database = Flight::app()->get('db');
     if (!validCsrfToken()) {
         Flight::app()->response()->status(400);
         $error = 'Le formulaire a expiré. Veuillez réessayer.';
-    } elseif (!Commande::changeStatus(Flight::app()->get('db'), (int) $orderId, $newStatus)) {
+    } elseif (!Commande::changeStatus($database, (int) $orderId, $newStatus, (int) $user['id'])) {
         Flight::app()->response()->status(409);
         $error = 'Ce changement de statut n’est pas autorisé.';
     } else {
@@ -500,7 +511,6 @@ Flight::route('POST /commandes/@id/statut', function ($id) {
         return;
     }
 
-    $database = Flight::app()->get('db');
     $order = Commande::findById($database, (int) $orderId);
     if (!$order) {
         renderNotFoundPage();

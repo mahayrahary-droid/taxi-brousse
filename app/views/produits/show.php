@@ -40,15 +40,12 @@
                 <input type="hidden" name="actif" value="<?= (int) $product['actif'] === 1 ? '0' : '1' ?>">
                 <button class="btn btn-outline-secondary" type="submit"><?= (int) $product['actif'] === 1 ? 'Désactiver' : 'Réactiver' ?></button>
             </form>
-            <?php if ((int) $orderLineCount === 0): ?>
-                <form method="post" action="/produits/<?= (int) $product['id'] ?>/supprimer"
-                    data-confirm="Supprimer définitivement ce service ?" data-loading data-loading-label="Suppression...">
-                    <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-                    <button class="btn btn-outline-danger" type="submit">Supprimer</button>
-                </form>
-            <?php else: ?>
-                <span class="align-self-center text-secondary">Ce service est lié à des commandes; désactivez-le pour le retirer du catalogue.</span>
-            <?php endif; ?>
+            <form method="post" action="/produits/<?= (int) $product['id'] ?>/supprimer"
+                data-confirm="Déplacer ce voyage dans la corbeille ? Son historique de réservation sera conservé."
+                data-loading data-loading-label="Archivage...">
+                <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+                <button class="btn btn-outline-danger" type="submit">Archiver le voyage</button>
+            </form>
         </div>
     <?php endif; ?>
 </section>

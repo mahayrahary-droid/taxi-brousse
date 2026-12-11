@@ -29,6 +29,16 @@ function migrateDatabase(PDO $database, string $schemaPath): void
     }
     $database->exec($schema);
 
+    foreach ([
+        'clients' => 'deleted_at',
+        'produits' => 'deleted_at',
+    ] as $table => $columnName) {
+        $columns = $database->query('PRAGMA table_info(' . $table . ')')->fetchAll(PDO::FETCH_ASSOC);
+        if (!in_array($columnName, array_column($columns, 'name'), true)) {
+            $database->exec('ALTER TABLE ' . $table . ' ADD COLUMN ' . $columnName . ' TEXT');
+        }
+    }
+
     $productColumns = $database->query('PRAGMA table_info(produits)')->fetchAll(PDO::FETCH_ASSOC);
     $existingProductColumns = array_column($productColumns, 'name');
     if (!in_array('date_depart', $existingProductColumns, true)) {
@@ -75,13 +85,14 @@ function migrateDatabase(PDO $database, string $schemaPath): void
                     adresse TEXT,
                     utilisateur_id INTEGER,
                     date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    deleted_at TEXT,
                     FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE RESTRICT
                 )'
             );
             $database->exec(
                 'INSERT INTO clients_migration
-                    (id, nom, telephone, email, adresse, utilisateur_id, date_creation)
-                 SELECT id, nom, telephone, email, adresse, utilisateur_id, date_creation
+                    (id, nom, telephone, email, adresse, utilisateur_id, date_creation, deleted_at)
+                 SELECT id, nom, telephone, email, adresse, utilisateur_id, date_creation, deleted_at
                  FROM clients'
             );
             $database->exec('DROP TABLE clients');

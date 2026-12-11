@@ -16,6 +16,7 @@ $database = require dirname(__DIR__) . '/app/config/database.php';
 Flight::set('db', $database);
 
 require dirname(__DIR__) . '/app/models/Utilisateur.php';
+require dirname(__DIR__) . '/app/models/AuditLog.php';
 require dirname(__DIR__) . '/app/models/Client.php';
 require dirname(__DIR__) . '/app/models/Categorie.php';
 require dirname(__DIR__) . '/app/models/Produit.php';

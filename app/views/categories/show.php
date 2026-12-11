@@ -34,9 +34,15 @@
                 <tbody>
                     <?php foreach ($categoryProducts as $item): ?>
                         <tr>
-                            <td class="table-primary-value"><a href="/produits/<?= (int) $item['id'] ?>"><?= escape($item['nom']) ?></a></td>
+                            <td class="table-primary-value">
+                                <?php if ($item['deleted_at'] !== null): ?>
+                                    <?= escape($item['nom']) ?> <a class="table-role" href="/corbeille">Archivé</a>
+                                <?php else: ?>
+                                    <a href="/produits/<?= (int) $item['id'] ?>"><?= escape($item['nom']) ?></a>
+                                <?php endif; ?>
+                            </td>
                             <td><?= number_format((int) $item['prix'], 0, ',', ' ') ?> Ar</td>
-                            <td><?= (int) $item['actif'] === 1 ? 'Actif' : 'Inactif' ?></td>
+                            <td><?= $item['deleted_at'] !== null ? 'Archivé' : ((int) $item['actif'] === 1 ? 'Actif' : 'Inactif') ?></td>
                         </tr>
                     <?php endforeach; ?>
                 </tbody>

@@ -15,10 +15,10 @@
 <?php if ($canDeleteClient): ?>
     <section class="dashboard-section">
         <form method="post" action="/clients/<?= (int) $client['id'] ?>/supprimer"
-            data-confirm="Supprimer ce client ? Ses commandes seront conservées sans client associé."
-            data-loading data-loading-label="Suppression...">
+            data-confirm="Déplacer ce client dans la corbeille ? Ses commandes resteront associées."
+            data-loading data-loading-label="Archivage...">
             <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
-            <button class="btn btn-outline-danger" type="submit">Supprimer le client</button>
+            <button class="btn btn-outline-danger" type="submit">Archiver le client</button>
         </form>
     </section>
 <?php elseif ($canManageClients && $client['utilisateur_id'] !== null): ?>

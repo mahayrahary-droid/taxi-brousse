@@ -1,7 +1,9 @@
 <?php
 
 require dirname(__DIR__) . '/app/config/migrate.php';
+require dirname(__DIR__) . '/app/models/AuditLog.php';
 require dirname(__DIR__) . '/app/models/Categorie.php';
+require dirname(__DIR__) . '/app/models/Client.php';
 require dirname(__DIR__) . '/app/models/Produit.php';
 require dirname(__DIR__) . '/app/models/Commande.php';
 
@@ -99,6 +101,26 @@ $assert(
     $legacyDatabase->query('PRAGMA foreign_key_check')->fetch(PDO::FETCH_ASSOC) === false,
     'The migrated database must pass its foreign-key check.'
 );
+$assert(
+    (int) $legacyDatabase->query(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'audit_logs'"
+    )->fetchColumn() === 1,
+    'Migrating a legacy database must create the audit history table.'
+);
+$assert(
+    in_array('deleted_at', array_column(
+        $legacyDatabase->query('PRAGMA table_info(clients)')->fetchAll(PDO::FETCH_ASSOC),
+        'name'
+    ), true),
+    'Migrating a legacy database must add the client archive timestamp.'
+);
+$assert(
+    in_array('deleted_at', array_column(
+        $legacyDatabase->query('PRAGMA table_info(produits)')->fetchAll(PDO::FETCH_ASSOC),
+        'name'
+    ), true),
+    'Migrating a legacy database must add the trip archive timestamp.'
+);
 
 $departure = (new DateTimeImmutable('+1 day'))->setTime(8, 0)->format('Y-m-d H:i:s');
 $categoryId = Categorie::create($database, 'Départs de test');
@@ -168,6 +190,19 @@ Commande::updatePendingLines($database, $orderId, [[
 $assert((int) Commande::findById($database, $orderId)['total'] === 12000, 'Changing a trip price must not change an existing reservation price.');
 $assert(Commande::changeStatus($database, $orderId, 'confirmee'), 'An awaiting reservation can be confirmed.');
 $assert(Commande::changeStatus($database, $orderId, 'annulee'), 'A confirmed reservation can be cancelled.');
+$statusHistory = $database->query(
+    "SELECT details FROM audit_logs
+     WHERE action = 'reservation.status_changed'
+     ORDER BY id"
+)->fetchAll(PDO::FETCH_COLUMN);
+$assert(count($statusHistory) === 2, 'Each order status change must be retained.');
+$assert(
+    json_decode($statusHistory[0], true, 512, JSON_THROW_ON_ERROR) === [
+        'from' => 'en_attente',
+        'to' => 'confirmee',
+    ],
+    'The status history must record the previous and next status.'
+);
 $assert(
     Produit::availableSeatMap($database, Produit::activeForOrders($database))[$productId] === [1, 2, 3],
     'Cancelling a reservation must release its seats.'
@@ -180,4 +215,108 @@ $newOrderId = Commande::createWithLines($database, $clientId, [[
 ]]);
 $assert(Commande::lines($database, $newOrderId)[0]['places'] === '2', 'Reservation details must show the selected seat.');
 
-echo "Seat reservation checks passed.\n";
+$clientTotal = Client::paginate($database, '', '', 'nom', 'asc', 1)['total'];
+$assert(Client::archive($database, $clientId), 'An unlinked client must be archivable.');
+$assert(Client::findById($database, $clientId) === null, 'Archived clients must be hidden from regular lookups.');
+$assert(
+    (int) $database->query('SELECT COUNT(*) FROM commandes WHERE client_id = ' . $clientId)->fetchColumn() > 0,
+    'Archiving a client must preserve its linked reservation history.'
+);
+$orderCountBeforeArchivedClientAttempt = (int) $database->query(
+    'SELECT COUNT(*) FROM commandes'
+)->fetchColumn();
+try {
+    Commande::createWithLines($database, $clientId, [[
+        'produit_id' => $productId,
+        'quantite' => 1,
+        'places' => [1],
+    ]]);
+    throw new RuntimeException('An archived client was accepted for a new reservation.');
+} catch (InvalidArgumentException $exception) {
+    $assert(
+        (int) $database->query('SELECT COUNT(*) FROM commandes')->fetchColumn()
+            === $orderCountBeforeArchivedClientAttempt,
+        'A new reservation for an archived client must be rolled back.'
+    );
+}
+$assert(
+    Client::paginate($database, '', '', 'nom', 'asc', 1)['total'] === $clientTotal - 1,
+    'Archived clients must be excluded from the active list.'
+);
+$assert(Client::trashed($database)[0]['id'] === $clientId, 'Archived clients must appear in the trash.');
+$assert(Client::restore($database, $clientId), 'An archived client must be restorable.');
+$assert(
+    (int) Client::findById($database, $clientId)['id'] === $clientId,
+    'Restoring a client must make it visible again.'
+);
+
+$database->exec(
+    "INSERT INTO utilisateurs (nom, email, mot_de_passe, role)
+     VALUES ('Client lié', 'linked@example.test', 'hash', 'utilisateur')"
+);
+$linkedUserId = (int) $database->lastInsertId();
+$linkedClientStatement = $database->prepare(
+    'SELECT id FROM clients WHERE utilisateur_id = :user_id'
+);
+$linkedClientStatement->execute(['user_id' => $linkedUserId]);
+$linkedClientId = (int) $linkedClientStatement->fetchColumn();
+$assert(
+    !Client::archive($database, $linkedClientId),
+    'A user-linked client profile must not be archived.'
+);
+
+$assert(Produit::archive($database, $productId), 'A trip with reservation history must be archivable.');
+$assert(Produit::findById($database, $productId) === null, 'Archived trips must be hidden from regular lookups.');
+$assert(
+    (int) $database->query(
+        'SELECT COUNT(*) FROM lignes_commande WHERE produit_id = ' . $productId
+    )->fetchColumn() > 0,
+    'Archiving a trip must preserve its reservation lines.'
+);
+$assert(
+    !in_array(
+        $productId,
+        array_map('intval', array_column(Produit::activeForOrders($database), 'id')),
+        true
+    ),
+    'Archived trips must not be offered for new reservations.'
+);
+$assert(Produit::restore($database, $productId), 'An archived trip must be restorable.');
+$restoredProduct = Produit::findById($database, $productId);
+$assert($restoredProduct !== null && (int) $restoredProduct['actif'] === 0, 'Restored trips must stay inactive.');
+$orderCountBeforeArchivedTripAttempt = (int) $database->query('SELECT COUNT(*) FROM commandes')->fetchColumn();
+try {
+    Commande::createWithLines($database, $clientId, [[
+        'produit_id' => $productId,
+        'quantite' => 1,
+        'places' => [1],
+    ]]);
+    throw new RuntimeException('A restored but inactive trip was accepted for a new reservation.');
+} catch (InvalidArgumentException $exception) {
+    $assert(
+        (int) $database->query('SELECT COUNT(*) FROM commandes')->fetchColumn()
+            === $orderCountBeforeArchivedTripAttempt,
+        'A non-active trip must not create a new reservation.'
+    );
+}
+
+$auditCountBefore = AuditLog::paginate($database, 1)['total'];
+AuditLog::record(
+    $database,
+    null,
+    'test.changed',
+    'test',
+    1,
+    ['fields' => ['nom'], 'password' => 'must-not-be-recorded']
+);
+$auditPage = AuditLog::paginate($database, 1);
+$assert(
+    $auditPage['total'] === $auditCountBefore + 1,
+    'Important changes must be retained in the audit history.'
+);
+$assert(
+    !array_key_exists('password', $auditPage['entries'][0]['details']),
+    'Sensitive values must not be included in the audit history.'
+);
+
+echo "Reservation, archive, restore, and audit checks passed.\n";

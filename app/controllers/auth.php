@@ -45,12 +45,24 @@ Flight::route('POST /register', function () {
         if ($existingUser) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
-            $_SESSION['user_id'] = Utilisateur::create(
+            $userId = AuditLog::transaction($database, function () use (
                 $database,
-                trim($name),
+                $name,
                 $email,
                 $password
-            );
+            ): int {
+                $userId = Utilisateur::create($database, trim($name), $email, $password);
+                AuditLog::record(
+                    $database,
+                    $userId,
+                    'account.registered',
+                    'utilisateur',
+                    $userId
+                );
+
+                return $userId;
+            });
+            $_SESSION['user_id'] = $userId;
             session_regenerate_id(true);
             $_SESSION['flash_message'] = 'Votre compte a été créé.';
             Flight::redirect('/dashboard');
@@ -187,6 +199,17 @@ Flight::route('POST /profile', function () {
                     if ($user['role'] === 'utilisateur') {
                         Client::syncLinkedProfile($database, (int) $user['id'], $name, $email);
                     }
+                    AuditLog::record(
+                        $database,
+                        (int) $user['id'],
+                        'account.profile_updated',
+                        'utilisateur',
+                        (int) $user['id'],
+                        ['fields' => array_values(array_filter([
+                            $name !== $user['nom'] ? 'nom' : null,
+                            $emailChanged ? 'email' : null,
+                        ]))]
+                    );
                 }
 
                 if ($passwordChanged) {
@@ -194,6 +217,13 @@ Flight::route('POST /profile', function () {
                         $database,
                         (int) $user['id'],
                         $newPassword
+                    );
+                    AuditLog::record(
+                        $database,
+                        (int) $user['id'],
+                        'account.password_changed',
+                        'utilisateur',
+                        (int) $user['id']
                     );
                 }
 
@@ -233,7 +263,7 @@ Flight::route('GET /admin/gestionnaires', function () {
 });
 
 Flight::route('POST /admin/gestionnaires', function () {
-    requireRole(['administrateur']);
+    $actor = requireRole(['administrateur']);
 
     if (!validCsrfToken()) {
         Flight::app()->response()->status(400);
@@ -271,7 +301,22 @@ Flight::route('POST /admin/gestionnaires', function () {
         if (Utilisateur::emailExists($database, $email)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
-            Utilisateur::createManager($database, trim($name), $email, $password);
+            AuditLog::transaction($database, function () use (
+                $database,
+                $actor,
+                $name,
+                $email,
+                $password
+            ): void {
+                $managerId = Utilisateur::createManager($database, trim($name), $email, $password);
+                AuditLog::record(
+                    $database,
+                    (int) $actor['id'],
+                    'account.manager_created',
+                    'utilisateur',
+                    $managerId
+                );
+            });
             $_SESSION['flash_message'] = 'Le compte gestionnaire a été créé.';
             Flight::redirect('/admin/gestionnaires');
             return;
@@ -304,7 +349,7 @@ Flight::route('GET /admin/utilisateurs', function () {
 });
 
 Flight::route('POST /admin/utilisateurs', function () {
-    requireRole(['administrateur']);
+    $actor = requireRole(['administrateur']);
 
     $database = Flight::app()->get('db');
     $search = $_POST['q'] ?? '';
@@ -350,7 +395,22 @@ Flight::route('POST /admin/utilisateurs', function () {
         if (Utilisateur::emailExists($database, $email)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
-            Utilisateur::createUser($database, $name, $email, $password);
+            AuditLog::transaction($database, function () use (
+                $database,
+                $actor,
+                $name,
+                $email,
+                $password
+            ): void {
+                $userId = Utilisateur::createUser($database, $name, $email, $password);
+                AuditLog::record(
+                    $database,
+                    (int) $actor['id'],
+                    'account.user_created',
+                    'utilisateur',
+                    $userId
+                );
+            });
             $_SESSION['flash_message'] = 'Le compte utilisateur a été créé.';
             Flight::redirect('/admin/utilisateurs');
             return;
@@ -390,7 +450,7 @@ Flight::route('GET /admin/utilisateurs/@id', function ($id) {
 });
 
 Flight::route('POST /admin/utilisateurs/@id', function ($id) {
-    requireRole(['administrateur']);
+    $actor = requireRole(['administrateur']);
 
     $userId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($userId === false) {
@@ -437,6 +497,17 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
             try {
                 Utilisateur::updateUser($database, $userId, $name, $email);
                 Client::syncLinkedProfile($database, $userId, $name, $email);
+                AuditLog::record(
+                    $database,
+                    (int) $actor['id'],
+                    'account.user_updated',
+                    'utilisateur',
+                    $userId,
+                    ['fields' => array_values(array_filter([
+                        $name !== $account['nom'] ? 'nom' : null,
+                        $email !== $account['email'] ? 'email' : null,
+                    ]))]
+                );
                 $database->commit();
             } catch (Throwable $exception) {
                 if ($database->inTransaction()) {

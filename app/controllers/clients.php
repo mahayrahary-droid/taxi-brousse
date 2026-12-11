@@ -132,7 +132,7 @@ Flight::route('GET /clients/nouveau', function () {
 });
 
 Flight::route('POST /clients', function () {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $values = clientFormValues();
     $values['utilisateur_id'] = null;
 
@@ -156,7 +156,19 @@ Flight::route('POST /clients', function () {
         return;
     }
 
-    $clientId = Client::create($database, $values);
+    $clientId = AuditLog::transaction($database, function () use ($database, $user, $values): int {
+        $clientId = Client::create($database, $values);
+        AuditLog::record(
+            $database,
+            (int) $user['id'],
+            'client.created',
+            'client',
+            $clientId,
+            ['fields' => ['nom', 'telephone', 'email', 'adresse']]
+        );
+
+        return $clientId;
+    });
     $_SESSION['flash_message'] = 'Le client a été créé.';
     Flight::redirect('/clients/' . $clientId);
 });
@@ -238,13 +250,35 @@ Flight::route('POST /clients/@id/modifier', function ($id) {
         return;
     }
 
-    Client::update($database, (int) $clientId, $values);
+    $changedFields = [];
+    foreach (['nom', 'telephone', 'email', 'adresse'] as $field) {
+        if (($client[$field] ?? null) !== ($values[$field] !== '' ? $values[$field] : null)) {
+            $changedFields[] = $field;
+        }
+    }
+    AuditLog::transaction($database, function () use (
+        $database,
+        $user,
+        $clientId,
+        $values,
+        $changedFields
+    ): void {
+        Client::update($database, (int) $clientId, $values);
+        AuditLog::record(
+            $database,
+            (int) $user['id'],
+            'client.updated',
+            'client',
+            (int) $clientId,
+            ['fields' => $changedFields]
+        );
+    });
     $_SESSION['flash_message'] = 'Le client a été modifié.';
     Flight::redirect('/clients/' . (int) $clientId);
 });
 
 Flight::route('POST /clients/@id/supprimer', function ($id) {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
 
     $clientId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($clientId === false) {
@@ -289,12 +323,12 @@ Flight::route('POST /clients/@id/supprimer', function ($id) {
         ]);
         return;
     }
-    if (!Client::delete($database, $clientId)) {
+    if (!Client::archive($database, $clientId, (int) $user['id'])) {
         renderNotFoundPage();
         return;
     }
 
-    $_SESSION['flash_message'] = 'Le client a été supprimé. Ses commandes sont conservées sans fiche client associée.';
+    $_SESSION['flash_message'] = 'Le client a été déplacé dans la corbeille. Ses commandes restent associées.';
     Flight::redirect('/clients');
 });
 

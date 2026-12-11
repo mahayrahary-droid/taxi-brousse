@@ -38,8 +38,14 @@
                         <a class="sidebar-link <?= $currentPath === '/admin/utilisateurs' || str_starts_with($currentPath, '/admin/utilisateurs/') ? 'active' : '' ?>" href="/admin/utilisateurs" <?= $currentPath === '/admin/utilisateurs' || str_starts_with($currentPath, '/admin/utilisateurs/') ? 'aria-current="page"' : '' ?>>
                             <span class="nav-symbol" aria-hidden="true">U</span> Utilisateurs
                         </a>
+                        <a class="sidebar-link <?= $currentPath === '/admin/journal' ? 'active' : '' ?>" href="/admin/journal" <?= $currentPath === '/admin/journal' ? 'aria-current="page"' : '' ?>>
+                            <span class="nav-symbol" aria-hidden="true">J</span> Journal
+                        </a>
                     <?php endif; ?>
                     <?php if (in_array($user['role'], ['administrateur', 'gestionnaire'], true)): ?>
+                        <a class="sidebar-link <?= $currentPath === '/corbeille' ? 'active' : '' ?>" href="/corbeille" <?= $currentPath === '/corbeille' ? 'aria-current="page"' : '' ?>>
+                            <span class="nav-symbol" aria-hidden="true">C</span> Corbeille
+                        </a>
                         <a class="sidebar-link <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'active' : '' ?>" href="/clients" <?= $currentPath === '/clients' || str_starts_with($currentPath, '/clients/') ? 'aria-current="page"' : '' ?>>
                             <span class="nav-symbol" aria-hidden="true">C</span> Clients
                         </a>

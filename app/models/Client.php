@@ -44,7 +44,8 @@ class Client
             )';
         }
 
-        $whereClause = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+        array_unshift($conditions, 'c.deleted_at IS NULL');
+        $whereClause = ' WHERE ' . implode(' AND ', $conditions);
         $countStatement = $database->prepare('SELECT COUNT(*) FROM clients c' . $whereClause);
         $countStatement->execute($parameters);
         $total = (int) $countStatement->fetchColumn();
@@ -91,7 +92,7 @@ class Client
         $statement = $database->prepare(
             'SELECT id, nom, telephone, email, adresse, utilisateur_id, date_creation
              FROM clients
-             WHERE id = :id'
+             WHERE id = :id AND deleted_at IS NULL'
         );
         $statement->execute(['id' => $id]);
         $client = $statement->fetch();
@@ -104,7 +105,7 @@ class Client
         $statement = $database->prepare(
             'SELECT id, nom, telephone, email, adresse, utilisateur_id, date_creation
              FROM clients
-             WHERE utilisateur_id = :utilisateur_id'
+             WHERE utilisateur_id = :utilisateur_id AND deleted_at IS NULL'
         );
         $statement->execute(['utilisateur_id' => $userId]);
         $client = $statement->fetch();
@@ -115,8 +116,72 @@ class Client
     public static function forSelect(PDO $database): array
     {
         return $database->query(
-            'SELECT id, nom FROM clients ORDER BY nom COLLATE NOCASE, id'
+            'SELECT id, nom FROM clients
+             WHERE deleted_at IS NULL
+             ORDER BY nom COLLATE NOCASE, id'
         )->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public static function trashed(PDO $database): array
+    {
+        return $database->query(
+            'SELECT id, nom, telephone, email, deleted_at
+             FROM clients
+             WHERE deleted_at IS NOT NULL
+             ORDER BY deleted_at DESC, id DESC'
+        )->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public static function archive(PDO $database, int $id, ?int $actorUserId = null): bool
+    {
+        $database->beginTransaction();
+        try {
+            $statement = $database->prepare(
+                'UPDATE clients
+                 SET deleted_at = CURRENT_TIMESTAMP
+                 WHERE id = :id AND utilisateur_id IS NULL AND deleted_at IS NULL'
+            );
+            $statement->execute(['id' => $id]);
+            if ($statement->rowCount() !== 1) {
+                $database->rollBack();
+                return false;
+            }
+
+            AuditLog::record($database, $actorUserId, 'client.archived', 'client', $id);
+            $database->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public static function restore(PDO $database, int $id, ?int $actorUserId = null): bool
+    {
+        $database->beginTransaction();
+        try {
+            $statement = $database->prepare(
+                'UPDATE clients
+                 SET deleted_at = NULL
+                 WHERE id = :id AND deleted_at IS NOT NULL'
+            );
+            $statement->execute(['id' => $id]);
+            if ($statement->rowCount() !== 1) {
+                $database->rollBack();
+                return false;
+            }
+
+            AuditLog::record($database, $actorUserId, 'client.restored', 'client', $id);
+            $database->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     public static function syncLinkedProfile(
@@ -170,14 +235,6 @@ class Client
             'utilisateur_id' => $values['utilisateur_id'],
             'id' => $id,
         ]);
-    }
-
-    public static function delete(PDO $database, int $id): bool
-    {
-        $statement = $database->prepare('DELETE FROM clients WHERE id = :id');
-        $statement->execute(['id' => $id]);
-
-        return $statement->rowCount() === 1;
     }
 
     public static function ordersWithLines(PDO $database, int $clientId): array

@@ -9,7 +9,10 @@
         <?php endif; ?>
     </div>
     <?php if ($canManageClients): ?>
-        <a class="btn btn-success" href="/clients/nouveau">Ajouter un client</a>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-outline-secondary" href="/corbeille">Corbeille</a>
+            <a class="btn btn-success" href="/clients/nouveau">Ajouter un client</a>
+        </div>
     <?php endif; ?>
 </section>
 
