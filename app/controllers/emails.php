@@ -27,7 +27,7 @@ Flight::route('GET /emails/@id', function ($id) {
         return;
     }
 
-    renderPage('emails/show.php', 'E-mail simulé', 'main', ['email' => $email]);
+    renderPage('emails/show.php', $email['sujet'], 'main', ['email' => $email]);
 });
 
 Flight::route('POST /emails/@id/lire', function ($id) {
@@ -44,7 +44,7 @@ Flight::route('POST /emails/@id/lire', function ($id) {
             renderNotFoundPage();
             return;
         }
-        renderPage('emails/show.php', 'E-mail simulé', 'main', [
+        renderPage('emails/show.php', $email['sujet'], 'main', [
             'email' => $email,
             'error' => 'Le formulaire a expiré. Veuillez réessayer.',
         ]);

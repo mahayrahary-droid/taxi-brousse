@@ -2,7 +2,7 @@
     <div>
         <span class="eyebrow">Notifications</span>
         <h1>Boîte de réception</h1>
-        <p>E-mails simulés enregistrés dans l’application. Aucun message n’a été envoyé.</p>
+        <p>Retrouvez ici les notifications liées à votre compte, vos réservations et vos paiements.</p>
     </div>
 </section>
 
@@ -35,7 +35,7 @@
         </table>
     </div>
     <?php if (!$emails): ?><p class="alert alert-info mt-3">Aucun message pour cette catégorie.</p><?php endif; ?>
-    <nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Pagination des e-mails">
+    <nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Pagination des messages">
         <span>Page <?= (int) $page ?> sur <?= (int) $totalPages ?> · <?= (int) $total ?> message<?= $total === 1 ? '' : 's' ?></span>
         <?php if ($page > 1): ?>
             <a class="btn btn-outline-secondary" href="?<?= escape(http_build_query(['categorie' => $emailCategory, 'page' => $page - 1])) ?>">Précédent</a>

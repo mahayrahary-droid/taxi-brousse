@@ -1,7 +1,7 @@
 <div class="auth-heading">
     <span class="eyebrow">Accès au compte</span>
     <h1>Mot de passe oublié</h1>
-    <p>Saisissez l’adresse e-mail de votre compte. Un e-mail simulé sera préparé localement.</p>
+    <p>Saisissez l’adresse e-mail associée à votre compte. Un lien de réinitialisation vous sera préparé.</p>
 </div>
 
 <form method="post" action="/forgot-password" class="auth-form">

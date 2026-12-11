@@ -89,9 +89,9 @@ $userDId = Utilisateur::create($database, 'David', 'david@example.test', 'old-pa
 $existingRequest = $requestReset('alice@example.test', 'csrf-existing');
 $assert($existingRequest['status'] === 200, 'A reset request for an existing account should return the confirmation page.');
 $assert(
-    str_contains($existingRequest['html'], 'Consulter l’e-mail simulé')
-    && str_contains($existingRequest['html'], 'E-mail simulé — Non envoyé'),
-    'The confirmation page should offer access to the simulated email and state that it was not sent.'
+    str_contains($existingRequest['html'], 'Ouvrir le message')
+    && str_contains($existingRequest['html'], 'Démonstration locale'),
+    'The confirmation page should offer access to the message and mention the local demonstration.'
 );
 $assert(
     !isset($existingRequest['session']['user_id']),
@@ -176,9 +176,9 @@ $emailView = $callRoute(
 $assert($emailView['status'] === 200, 'The simulated email consultation should be available without signing in.');
 $assert(!isset($emailView['session']['user_id']), 'The consultation must not require an authenticated session.');
 $assert(
-    str_contains($emailView['html'], 'E-mail simulé — Non envoyé')
-    && str_contains($emailView['html'], Email::PASSWORD_RESET_SUBJECT),
-    'The consultation should clearly identify the reset message as simulated and not sent.'
+    str_contains($emailView['html'], Email::PASSWORD_RESET_SUBJECT)
+    && str_contains($emailView['html'], 'Démonstration locale'),
+    'The consultation should display the reset message with a discreet local demonstration note.'
 );
 $assert(
     str_contains($emailView['html'], '/reset-password?token=' . $realToken),

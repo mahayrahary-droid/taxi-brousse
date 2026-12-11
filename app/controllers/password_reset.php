@@ -175,12 +175,17 @@ Flight::route('GET /forgot-password/email', function () {
     $demo = $_SESSION['password_reset_demo'] ?? null;
     $email = passwordResetDemoEmail($demo);
 
-    renderPage('auth/reset_email.php', 'E-mail simulé', 'auth', [
-        'resetEmail' => $email,
-        'resetUrl' => $email === null || !is_array($demo)
-            ? null
-            : passwordResetLink((string) $demo['token']),
-    ]);
+    renderPage(
+        'auth/reset_email.php',
+        is_array($email) ? (string) $email['sujet'] : 'Réinitialisation du mot de passe',
+        'auth',
+        [
+            'resetEmail' => $email,
+            'resetUrl' => $email === null || !is_array($demo)
+                ? null
+                : passwordResetLink((string) $demo['token']),
+        ]
+    );
 });
 
 Flight::route('GET /reset-password', function () {
