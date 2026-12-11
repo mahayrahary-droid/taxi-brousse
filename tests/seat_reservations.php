@@ -1,7 +1,9 @@
 <?php
 
 require dirname(__DIR__) . '/app/config/migrate.php';
+require dirname(__DIR__) . '/app/models/AuditLog.php';
 require dirname(__DIR__) . '/app/models/Categorie.php';
+require dirname(__DIR__) . '/app/models/Client.php';
 require dirname(__DIR__) . '/app/models/DateMetier.php';
 require dirname(__DIR__) . '/app/models/Produit.php';
 require dirname(__DIR__) . '/app/models/Commande.php';
@@ -115,6 +117,26 @@ for ($run = 0; $run < 3; $run++) {
 $assert(
     $legacyDatabase->query('PRAGMA foreign_key_check')->fetch(PDO::FETCH_ASSOC) === false,
     'The migrated database must pass its foreign-key check.'
+);
+$assert(
+    (int) $legacyDatabase->query(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'audit_logs'"
+    )->fetchColumn() === 1,
+    'Migrating a legacy database must create the audit history table.'
+);
+$assert(
+    in_array('deleted_at', array_column(
+        $legacyDatabase->query('PRAGMA table_info(clients)')->fetchAll(PDO::FETCH_ASSOC),
+        'name'
+    ), true),
+    'Migrating a legacy database must add the client archive timestamp.'
+);
+$assert(
+    in_array('deleted_at', array_column(
+        $legacyDatabase->query('PRAGMA table_info(produits)')->fetchAll(PDO::FETCH_ASSOC),
+        'name'
+    ), true),
+    'Migrating a legacy database must add the trip archive timestamp.'
 );
 $legacyDatabase->exec("INSERT INTO utilisateurs (nom, email, mot_de_passe, role) VALUES ('Gestionnaire migré', 'manager.migration@example.test', 'hash', 'gestionnaire')");
 $legacyManagerId = (int) $legacyDatabase->lastInsertId();
@@ -357,4 +379,108 @@ try {
 }
 $assert($invalidDepartureRejected, 'SQLite must reject a departure outside the local timestamp format.');
 
-echo "Seat and cash payment checks passed.\n";
+$clientTotal = Client::paginate($database, '', '', 'nom', 'asc', 1)['total'];
+$assert(Client::archive($database, $clientId), 'An unlinked client must be archivable.');
+$assert(Client::findById($database, $clientId) === null, 'Archived clients must be hidden from regular lookups.');
+$assert(
+    (int) $database->query('SELECT COUNT(*) FROM commandes WHERE client_id = ' . $clientId)->fetchColumn() > 0,
+    'Archiving a client must preserve its linked reservation history.'
+);
+$orderCountBeforeArchivedClientAttempt = (int) $database->query(
+    'SELECT COUNT(*) FROM commandes'
+)->fetchColumn();
+try {
+    Commande::createWithLines($database, $clientId, [[
+        'produit_id' => $productId,
+        'quantite' => 1,
+        'places' => [1],
+    ]]);
+    throw new RuntimeException('An archived client was accepted for a new reservation.');
+} catch (InvalidArgumentException $exception) {
+    $assert(
+        (int) $database->query('SELECT COUNT(*) FROM commandes')->fetchColumn()
+            === $orderCountBeforeArchivedClientAttempt,
+        'A new reservation for an archived client must be rolled back.'
+    );
+}
+$assert(
+    Client::paginate($database, '', '', 'nom', 'asc', 1)['total'] === $clientTotal - 1,
+    'Archived clients must be excluded from the active list.'
+);
+$assert(Client::trashed($database)[0]['id'] === $clientId, 'Archived clients must appear in the trash.');
+$assert(Client::restore($database, $clientId), 'An archived client must be restorable.');
+$assert(
+    (int) Client::findById($database, $clientId)['id'] === $clientId,
+    'Restoring a client must make it visible again.'
+);
+
+$database->exec(
+    "INSERT INTO utilisateurs (nom, email, mot_de_passe, role)
+     VALUES ('Client lié', 'linked@example.test', 'hash', 'utilisateur')"
+);
+$linkedUserId = (int) $database->lastInsertId();
+$linkedClientStatement = $database->prepare(
+    'SELECT id FROM clients WHERE utilisateur_id = :user_id'
+);
+$linkedClientStatement->execute(['user_id' => $linkedUserId]);
+$linkedClientId = (int) $linkedClientStatement->fetchColumn();
+$assert(
+    !Client::archive($database, $linkedClientId),
+    'A user-linked client profile must not be archived.'
+);
+
+$assert(Produit::archive($database, $productId), 'A trip with reservation history must be archivable.');
+$assert(Produit::findById($database, $productId) === null, 'Archived trips must be hidden from regular lookups.');
+$assert(
+    (int) $database->query(
+        'SELECT COUNT(*) FROM lignes_commande WHERE produit_id = ' . $productId
+    )->fetchColumn() > 0,
+    'Archiving a trip must preserve its reservation lines.'
+);
+$assert(
+    !in_array(
+        $productId,
+        array_map('intval', array_column(Produit::activeForOrders($database), 'id')),
+        true
+    ),
+    'Archived trips must not be offered for new reservations.'
+);
+$assert(Produit::restore($database, $productId), 'An archived trip must be restorable.');
+$restoredProduct = Produit::findById($database, $productId);
+$assert($restoredProduct !== null && (int) $restoredProduct['actif'] === 0, 'Restored trips must stay inactive.');
+$orderCountBeforeArchivedTripAttempt = (int) $database->query('SELECT COUNT(*) FROM commandes')->fetchColumn();
+try {
+    Commande::createWithLines($database, $clientId, [[
+        'produit_id' => $productId,
+        'quantite' => 1,
+        'places' => [1],
+    ]]);
+    throw new RuntimeException('A restored but inactive trip was accepted for a new reservation.');
+} catch (InvalidArgumentException $exception) {
+    $assert(
+        (int) $database->query('SELECT COUNT(*) FROM commandes')->fetchColumn()
+            === $orderCountBeforeArchivedTripAttempt,
+        'A non-active trip must not create a new reservation.'
+    );
+}
+
+$auditCountBefore = AuditLog::paginate($database, 1)['total'];
+AuditLog::record(
+    $database,
+    null,
+    'test.changed',
+    'test',
+    1,
+    ['fields' => ['nom'], 'password' => 'must-not-be-recorded']
+);
+$auditPage = AuditLog::paginate($database, 1);
+$assert(
+    $auditPage['total'] === $auditCountBefore + 1,
+    'Important changes must be retained in the audit history.'
+);
+$assert(
+    !array_key_exists('password', $auditPage['entries'][0]['details']),
+    'Sensitive values must not be included in the audit history.'
+);
+
+echo "Seat reservation, cash payment, archive, restore and audit checks passed.\n";

@@ -4,7 +4,9 @@ class Dashboard
 {
     public static function clientCount(PDO $database): int
     {
-        return (int) $database->query('SELECT COUNT(*) FROM clients')->fetchColumn();
+        return (int) $database->query(
+            'SELECT COUNT(*) FROM clients WHERE deleted_at IS NULL'
+        )->fetchColumn();
     }
 
     public static function orderCountToday(PDO $database): int

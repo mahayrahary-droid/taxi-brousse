@@ -5,6 +5,7 @@ if (!function_exists('pcntl_fork')) {
 }
 
 require dirname(__DIR__) . '/app/models/DateMetier.php';
+require dirname(__DIR__) . '/app/models/AuditLog.php';
 require dirname(__DIR__) . '/app/models/Categorie.php';
 require dirname(__DIR__) . '/app/models/Produit.php';
 require dirname(__DIR__) . '/app/models/Commande.php';

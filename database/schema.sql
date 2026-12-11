@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS clients (
     adresse TEXT,
     utilisateur_id INTEGER,
     date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TEXT,
     FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE RESTRICT
 );
 
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS produits (
     date_depart TEXT NOT NULL DEFAULT '',
     places_totales INTEGER NOT NULL DEFAULT 0 CHECK (places_totales >= 0),
     actif INTEGER NOT NULL DEFAULT 1 CHECK (actif IN (0, 1)),
+    deleted_at TEXT,
     FOREIGN KEY (categorie_id) REFERENCES categories(id) ON DELETE RESTRICT
 );
 
@@ -72,8 +74,21 @@ CREATE TABLE IF NOT EXISTS places_reservees (
     FOREIGN KEY (produit_id) REFERENCES produits(id) ON DELETE RESTRICT
 );
 
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    actor_user_id INTEGER,
+    action TEXT NOT NULL,
+    entity_type TEXT NOT NULL,
+    entity_id INTEGER,
+    details TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (actor_user_id) REFERENCES utilisateurs(id) ON DELETE SET NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_commandes_client_date
     ON commandes(client_id, date_commande DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created
+    ON audit_logs(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_lignes_commande_commande
     ON lignes_commande(commande_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_lignes_commande_id_produit

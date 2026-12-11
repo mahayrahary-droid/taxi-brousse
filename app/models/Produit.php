@@ -41,7 +41,8 @@ class Produit
             $parameters['categorie'] = $pattern;
         }
 
-        $whereClause = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+        array_unshift($conditions, 'p.deleted_at IS NULL');
+        $whereClause = ' WHERE ' . implode(' AND ', $conditions);
         $count = $database->prepare(
             'SELECT COUNT(*) FROM produits p JOIN categories c ON c.id = p.categorie_id'
             . $whereClause
@@ -113,7 +114,7 @@ class Produit
                     p.categorie_id, c.nom AS categorie_nom
              FROM produits p
              JOIN categories c ON c.id = p.categorie_id
-             WHERE p.id = :id'
+             WHERE p.id = :id AND p.deleted_at IS NULL'
         );
         $statement->execute(['id' => $id, 'now' => DateMetier::nowForDatabase()]);
         $product = $statement->fetch(PDO::FETCH_ASSOC);
@@ -144,7 +145,8 @@ class Produit
 
         $statement = $database->prepare(
             'SELECT id, nom, prix, actif, date_depart, places_totales FROM produits
-             WHERE ' . implode(' OR ', $conditions) . '
+             WHERE deleted_at IS NULL
+               AND (' . implode(' OR ', $conditions) . ')
              ORDER BY nom COLLATE NOCASE, id'
         );
         $parameters['now'] = $parameters['now'] ?? DateMetier::nowForDatabase();
@@ -282,17 +284,65 @@ class Produit
         return $statement->rowCount() === 1;
     }
 
-    public static function deleteIfUnused(PDO $database, int $id): bool
+    public static function trashed(PDO $database): array
     {
-        $statement = $database->prepare(
-            'DELETE FROM produits
-             WHERE id = :id
-               AND NOT EXISTS (
-                   SELECT 1 FROM lignes_commande WHERE produit_id = :produit_id
-               )'
-        );
-        $statement->execute(['id' => $id, 'produit_id' => $id]);
+        return $database->query(
+            'SELECT id, nom, date_depart, deleted_at
+             FROM produits
+             WHERE deleted_at IS NOT NULL
+             ORDER BY deleted_at DESC, id DESC'
+        )->fetchAll(PDO::FETCH_ASSOC);
+    }
 
-        return $statement->rowCount() === 1;
+    public static function archive(PDO $database, int $id, ?int $actorUserId = null): bool
+    {
+        $database->beginTransaction();
+        try {
+            $statement = $database->prepare(
+                'UPDATE produits
+                 SET deleted_at = CURRENT_TIMESTAMP, actif = 0
+                 WHERE id = :id AND deleted_at IS NULL'
+            );
+            $statement->execute(['id' => $id]);
+            if ($statement->rowCount() !== 1) {
+                $database->rollBack();
+                return false;
+            }
+
+            AuditLog::record($database, $actorUserId, 'trip.archived', 'produit', $id);
+            $database->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
+    }
+
+    public static function restore(PDO $database, int $id, ?int $actorUserId = null): bool
+    {
+        $database->beginTransaction();
+        try {
+            $statement = $database->prepare(
+                'UPDATE produits
+                 SET deleted_at = NULL, actif = 0
+                 WHERE id = :id AND deleted_at IS NOT NULL'
+            );
+            $statement->execute(['id' => $id]);
+            if ($statement->rowCount() !== 1) {
+                $database->rollBack();
+                return false;
+            }
+
+            AuditLog::record($database, $actorUserId, 'trip.restored', 'produit', $id);
+            $database->commit();
+            return true;
+        } catch (Throwable $exception) {
+            if ($database->inTransaction()) {
+                $database->rollBack();
+            }
+            throw $exception;
+        }
     }
 }

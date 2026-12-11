@@ -110,6 +110,88 @@ function catalogueRequestedPage(): int
     return is_string($page) && ctype_digit($page) ? max(1, (int) $page) : 1;
 }
 
+Flight::route('GET /corbeille', function () {
+    requireRole(['administrateur', 'gestionnaire']);
+    $database = Flight::app()->get('db');
+
+    renderPage('trash/index.php', 'Corbeille', 'main', [
+        'trashedClients' => Client::trashed($database),
+        'trashedProducts' => Produit::trashed($database),
+    ]);
+});
+
+Flight::route('POST /corbeille/clients/@id/restaurer', function ($id) {
+    $user = requireRole(['administrateur', 'gestionnaire']);
+    $clientId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $database = Flight::app()->get('db');
+
+    if ($clientId === false) {
+        renderNotFoundPage();
+        return;
+    }
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('trash/index.php', 'Corbeille', 'main', [
+            'trashedClients' => Client::trashed($database),
+            'trashedProducts' => Produit::trashed($database),
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
+        return;
+    }
+    if (!Client::restore($database, $clientId, (int) $user['id'])) {
+        renderNotFoundPage();
+        return;
+    }
+
+    $_SESSION['flash_message'] = 'La fiche client a été restaurée.';
+    Flight::redirect('/corbeille');
+});
+
+Flight::route('POST /corbeille/voyages/@id/restaurer', function ($id) {
+    $user = requireRole(['administrateur', 'gestionnaire']);
+    $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+    $database = Flight::app()->get('db');
+
+    if ($productId === false) {
+        renderNotFoundPage();
+        return;
+    }
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('trash/index.php', 'Corbeille', 'main', [
+            'trashedClients' => Client::trashed($database),
+            'trashedProducts' => Produit::trashed($database),
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+        ]);
+        return;
+    }
+    if (!Produit::restore($database, $productId, (int) $user['id'])) {
+        renderNotFoundPage();
+        return;
+    }
+
+    $_SESSION['flash_message'] = 'Le voyage a été restauré, mais reste désactivé.';
+    Flight::redirect('/corbeille');
+});
+
+Flight::route('GET /admin/journal', function () {
+    requireRole(['administrateur']);
+    $pageValue = $_GET['page'] ?? '1';
+    $page = is_string($pageValue) && ctype_digit($pageValue) ? max(1, (int) $pageValue) : 1;
+    $result = AuditLog::paginate(Flight::app()->get('db'), $page);
+
+    renderPage('admin/audit_log.php', 'Journal des changements', 'main', [
+        'auditEntries' => $result['entries'],
+        'auditTotal' => $result['total'],
+        'page' => $result['page'],
+        'totalPages' => $result['totalPages'],
+        'previousUrl' => $result['page'] > 1 ? '/admin/journal?page=' . ($result['page'] - 1) : null,
+        'nextUrl' => $result['page'] < $result['totalPages']
+            ? '/admin/journal?page=' . ($result['page'] + 1)
+            : null,
+    ]);
+});
+
 Flight::route('GET /categories', function () {
     requireRole(['administrateur', 'gestionnaire']);
 
@@ -143,7 +225,7 @@ Flight::route('GET /categories/nouveau', function () {
 });
 
 Flight::route('POST /categories', function () {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $values = categoryFormValues();
 
     if (!validCsrfToken()) {
@@ -169,7 +251,18 @@ Flight::route('POST /categories', function () {
         return;
     }
 
-    $categoryId = Categorie::create($database, $values['nom']);
+    $categoryId = AuditLog::transaction($database, function () use ($database, $user, $values): int {
+        $categoryId = Categorie::create($database, $values['nom']);
+        AuditLog::record(
+            $database,
+            (int) $user['id'],
+            'category.created',
+            'categorie',
+            $categoryId
+        );
+
+        return $categoryId;
+    });
     $_SESSION['flash_message'] = 'La catégorie a été créée.';
     Flight::redirect('/categories/' . $categoryId);
 });
@@ -190,7 +283,7 @@ Flight::route('GET /categories/@id/modifier', function ($id) {
 });
 
 Flight::route('POST /categories/@id/modifier', function ($id) {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $categoryId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $values = categoryFormValues();
     $database = Flight::app()->get('db');
@@ -231,13 +324,32 @@ Flight::route('POST /categories/@id/modifier', function ($id) {
         return;
     }
 
-    Categorie::update($database, (int) $categoryId, $values['nom']);
+    $changed = $category['nom'] !== $values['nom'];
+    AuditLog::transaction($database, function () use (
+        $database,
+        $user,
+        $categoryId,
+        $values,
+        $changed
+    ): void {
+        Categorie::update($database, (int) $categoryId, $values['nom']);
+        if ($changed) {
+            AuditLog::record(
+                $database,
+                (int) $user['id'],
+                'category.updated',
+                'categorie',
+                (int) $categoryId,
+                ['fields' => ['nom']]
+            );
+        }
+    });
     $_SESSION['flash_message'] = 'La catégorie a été modifiée.';
     Flight::redirect('/categories/' . (int) $categoryId);
 });
 
 Flight::route('POST /categories/@id/supprimer', function ($id) {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $categoryId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($categoryId === false) {
         renderNotFoundPage();
@@ -256,9 +368,29 @@ Flight::route('POST /categories/@id/supprimer', function ($id) {
         renderNotFoundPage();
         return;
     }
-    if ($error === null && !Categorie::deleteIfUnused($database, (int) $categoryId)) {
-        Flight::app()->response()->status(409);
-        $error = 'Cette catégorie contient des produits et ne peut pas être supprimée.';
+    if ($error === null) {
+        $deleted = AuditLog::transaction($database, function () use (
+            $database,
+            $user,
+            $categoryId
+        ): bool {
+            if (!Categorie::deleteIfUnused($database, (int) $categoryId)) {
+                return false;
+            }
+            AuditLog::record(
+                $database,
+                (int) $user['id'],
+                'category.deleted',
+                'categorie',
+                (int) $categoryId
+            );
+
+            return true;
+        });
+        if (!$deleted) {
+            Flight::app()->response()->status(409);
+            $error = 'Cette catégorie contient des produits et ne peut pas être supprimée.';
+        }
     }
     if ($error !== null) {
         renderPage('categories/show.php', 'Catégorie', 'main', [
@@ -380,7 +512,7 @@ Flight::route('GET /produits/nouveau', function () {
 });
 
 Flight::route('POST /produits', function () {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $database = Flight::app()->get('db');
     $values = productFormValues();
     $categories = Categorie::all($database);
@@ -406,7 +538,19 @@ Flight::route('POST /produits', function () {
     $values['categorie_id'] = (int) $values['categorie_id'];
     $values['prix'] = (int) $values['prix'];
     $values['actif'] = (int) $values['actif'];
-    $productId = Produit::create($database, $values);
+    $productId = AuditLog::transaction($database, function () use ($database, $user, $values): int {
+        $productId = Produit::create($database, $values);
+        AuditLog::record(
+            $database,
+            (int) $user['id'],
+            'trip.created',
+            'produit',
+            $productId,
+            ['fields' => ['categorie_id', 'nom', 'prix', 'date_depart', 'places_totales']]
+        );
+
+        return $productId;
+    });
     $_SESSION['flash_message'] = 'Le service a été créé.';
     Flight::redirect('/produits/' . $productId);
 });
@@ -464,7 +608,7 @@ Flight::route('GET /produits/@id/modifier', function ($id) {
 });
 
 Flight::route('POST /produits/@id/modifier', function ($id) {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $database = Flight::app()->get('db');
     $product = $productId === false ? null : Produit::findById($database, $productId);
@@ -496,13 +640,37 @@ Flight::route('POST /produits/@id/modifier', function ($id) {
     $values['categorie_id'] = (int) $values['categorie_id'];
     $values['prix'] = (int) $values['prix'];
     $values['actif'] = (int) $values['actif'];
-    Produit::update($database, (int) $productId, $values);
+    $changedFields = [];
+    foreach (['categorie_id', 'nom', 'description', 'prix', 'date_depart', 'places_totales', 'actif'] as $field) {
+        if ((string) ($product[$field] ?? '') !== (string) $values[$field]) {
+            $changedFields[] = $field;
+        }
+    }
+    AuditLog::transaction($database, function () use (
+        $database,
+        $user,
+        $productId,
+        $values,
+        $changedFields
+    ): void {
+        Produit::update($database, (int) $productId, $values);
+        if ($changedFields) {
+            AuditLog::record(
+                $database,
+                (int) $user['id'],
+                'trip.updated',
+                'produit',
+                (int) $productId,
+                ['fields' => $changedFields]
+            );
+        }
+    });
     $_SESSION['flash_message'] = 'Le service a été modifié.';
     Flight::redirect('/produits/' . (int) $productId);
 });
 
 Flight::route('POST /produits/@id/etat', function ($id) {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     $activeValue = $_POST['actif'] ?? '';
     if ($productId === false || !is_string($activeValue) || !in_array($activeValue, ['0', '1'], true)) {
@@ -526,7 +694,27 @@ Flight::route('POST /produits/@id/etat', function ($id) {
         return;
     }
 
-    if (!Produit::setActive($database, (int) $productId, (int) $activeValue)) {
+    $changed = AuditLog::transaction($database, function () use (
+        $database,
+        $user,
+        $productId,
+        $activeValue
+    ): bool {
+        if (!Produit::setActive($database, (int) $productId, (int) $activeValue)) {
+            return false;
+        }
+        AuditLog::record(
+            $database,
+            (int) $user['id'],
+            'trip.status_changed',
+            'produit',
+            (int) $productId,
+            ['actif' => (int) $activeValue]
+        );
+
+        return true;
+    });
+    if (!$changed) {
         renderNotFoundPage();
         return;
     }
@@ -535,7 +723,7 @@ Flight::route('POST /produits/@id/etat', function ($id) {
 });
 
 Flight::route('POST /produits/@id/supprimer', function ($id) {
-    requireRole(['administrateur', 'gestionnaire']);
+    $user = requireRole(['administrateur', 'gestionnaire']);
     $productId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     if ($productId === false) {
         renderNotFoundPage();
@@ -554,9 +742,9 @@ Flight::route('POST /produits/@id/supprimer', function ($id) {
         renderNotFoundPage();
         return;
     }
-    if ($error === null && !Produit::deleteIfUnused($database, (int) $productId)) {
-        Flight::app()->response()->status(409);
-        $error = 'Ce service est utilisé dans une commande. Désactivez-le plutôt que de le supprimer.';
+    if ($error === null && !Produit::archive($database, (int) $productId, (int) $user['id'])) {
+        renderNotFoundPage();
+        return;
     }
     if ($error !== null) {
         renderPage('produits/show.php', 'Voyage', 'main', [
@@ -568,6 +756,6 @@ Flight::route('POST /produits/@id/supprimer', function ($id) {
         return;
     }
 
-    $_SESSION['flash_message'] = 'Le service a été supprimé.';
+    $_SESSION['flash_message'] = 'Le voyage a été déplacé dans la corbeille; son historique de réservation est conservé.';
     Flight::redirect('/produits');
 });

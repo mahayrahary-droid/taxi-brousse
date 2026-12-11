@@ -82,7 +82,8 @@ Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pi
 - [x] Créer la liste des clients avec pagination, tri, recherche et filtres.
 - [x] Créer la fiche détaillée d'un client et afficher ses commandes liées.
 - [x] Créer et modifier un client avec validation côté serveur et retours compréhensibles.
-- [x] Supprimer un client après confirmation ; conserver les commandes et mettre `commandes.client_id` à `NULL`.
+- [x] Archiver un client après confirmation ; le masquer des listes actives et conserver ses commandes liées.
+- [x] Restaurer les fiches client archivées depuis la corbeille.
 - [x] Prévoir les états chargement, erreur, liste vide et succès sur les écrans concernés.
 
 ## Niveau 2 — Application complète
@@ -121,9 +122,12 @@ Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pi
 
 - [x] Terminer la liste clients avec recherche, tri serveur, filtres « avec/sans commandes », pagination et paramètres conservés dans l'URL.
 - [x] Créer et modifier les clients avec validation serveur; afficher les erreurs, conserver la saisie et éviter le double envoi.
-- [x] Confirmer la suppression d'un client non lié; conserver ses commandes avec `client_id = NULL` et empêcher la suppression d'une fiche liée à un compte utilisateur.
+- [x] Confirmer l'archivage d'un client non lié; conserver ses commandes liées et empêcher l'archivage d'une fiche liée à un compte utilisateur.
 - [x] Étendre recherche, tri, pagination et filtres aux catégories, voyages et réservations.
 - [x] Tester avec SQLite la migration, les sièges en conflit, l'annulation/libération, le prix historique et les transitions de statut.
+- [x] Archiver/restaurer un client et un voyage sans effacer les commandes, les lignes ni les sièges réservés.
+- [x] Enregistrer les changements métier importants et les changements de statut dans le journal; ne jamais y écrire de mots de passe ou jetons.
+- [x] Réserver la consultation du journal à l'administrateur et offrir une page de corbeille aux gestionnaires/administrateurs.
 - [x] Effectuer un essai navigateur isolé de connexion, liste des voyages, réservation d'un siège, détail et page 404.
 - [ ] Effectuer les essais croisés des permissions, formulaires et parcours complets avec le binôme.
 
@@ -141,8 +145,8 @@ Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pi
 ## Niveau 3 — Avancé (si le temps le permet)
 
 - [ ] **Mikoja (ETU 3923) :** réinitialiser le mot de passe par e-mail.
-- [ ] **Ensemble :** conserver un historique des changements importants.
-- [ ] **mahayrahary-droid (ETU 4128) :** ajouter une corbeille ou une suppression logique aux données métier.
+- [x] **Ensemble :** conserver un historique des changements importants (comptes, clients, catégories, voyages et réservations) dans `audit_logs`; journal consultable à `/admin/journal`.
+- [x] **mahayrahary-droid (ETU 4128) :** ajouter une corbeille et une suppression logique pour les clients et les voyages; restauration disponible à `/corbeille`.
 - [ ] **Mikoja (ETU 3923) :** ajouter un journal d'audit des actions sensibles.
 
 ## Données et base de données
@@ -154,9 +158,11 @@ Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pi
 - [x] **Ensemble :** créer automatiquement une fiche liée à chaque compte de rôle `utilisateur` ; la fiche peut avoir un téléphone non renseigné à l'inscription.
 - [x] **mahayrahary-droid (ETU 4128) :** produire le schéma relationnel et le script SQL de création à partir du modèle.
 - [x] **mahayrahary-droid (ETU 4128) :** ajouter le seeder `database/seed.php`; **ensemble :** vérifier les données de démonstration sans données personnelles réelles.
-- [ ] **Ensemble :** vérifier les contraintes d'intégrité et le comportement lorsqu'une donnée liée est supprimée.
+- [x] **Ensemble :** vérifier les contraintes d'intégrité et le comportement lorsqu'une donnée métier est archivée; les références historiques restent liées et les sièges ne sont pas libérés par un archivage.
 
 **Schéma actuel :** `utilisateurs`, `clients`, `categories`, `produits`, `commandes`, `lignes_commande`, `places_reservees` et `paiements`. Chaque produit est un départ programmé avec capacité et sièges numérotés. La migration attribue des places aux anciennes réservations en attente ou confirmées et fixe au minimum leur capacité déjà engagée; l'équipe doit vérifier la capacité réelle de ces départs migrés. Les paiements historiques ne sont pas inventés et les échéances inconnues restent vides. Les sièges des réservations annulées sont conservés comme historique inactif et peuvent être réattribués.
+
+Les clients et les voyages ont un champ `deleted_at`. Leur archivage les retire des listes actives, des sélections et des nouveaux formulaires de réservation sans supprimer les commandes ni les lignes historiques. Une fiche client liée à un compte utilisateur ne peut pas être archivée; un voyage restauré reste désactivé jusqu'à sa réactivation explicite. La corbeille ne propose pas de suppression définitive. `audit_logs` enregistre les créations, changements, archivages/restaurations et transitions de réservation avec l'acteur, la date et des détails limités; le journal est réservé à l'administrateur et exclut les secrets.
 
 ## Recherche, conception et sources
 
@@ -188,6 +194,7 @@ Répondre à **chaque piste en 3 à 5 lignes** dans une note de recherche. Citer
 - [x] Schéma et données de démonstration pour clients, catégories, produits, commandes et lignes.
 - [x] Écrans de gestion des catégories et voyages; listes/détails/formulaires des réservations avec sièges numérotés.
 - [x] Tableau de bord avec indicateurs de réservation et graphique journalier.
+- [x] Corbeille récupérable des clients et voyages; historique de changements accessible aux administrateurs.
 - [ ] Finaliser les essais navigateur, les maquettes, la note de recherche et la démonstration.
 
 ## Organisation Git et règles de travail

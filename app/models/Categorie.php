@@ -70,7 +70,7 @@ class Categorie
     public static function products(PDO $database, int $categoryId): array
     {
         $statement = $database->prepare(
-            'SELECT id, nom, description, prix, actif
+            'SELECT id, nom, description, prix, actif, deleted_at
              FROM produits
              WHERE categorie_id = :categorie_id
              ORDER BY nom COLLATE NOCASE, id'

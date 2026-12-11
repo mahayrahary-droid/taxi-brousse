@@ -28,7 +28,7 @@
 - [x] La base SQLite se recrée à partir de `database/schema.sql` et `database/seed.php`
 - [x] Le `README` permet de lancer le projet
 
-**Points encore à vérifier :** les tests de bout en bout dans un navigateur, la démonstration complète, les maquettes et la note de recherche restent à faire. Le niveau 2 comporte désormais les écrans de catégories et de départs, les réservations avec sièges numérotés et le tableau de bord; les essais réalisés sont des vérifications PHP/SQLite, pas encore des tests navigateur.
+**Points encore à vérifier :** les tests de bout en bout dans un navigateur, la démonstration complète, les maquettes et la note de recherche restent à faire. Le niveau 2 comporte désormais les écrans de catégories et de départs, les réservations avec sièges numérotés et le tableau de bord; les essais réalisés sont des vérifications PHP/SQLite, pas encore des tests navigateur. Depuis le 2026-12-11, les clients et voyages sont archivables/restaurables et les changements importants sont enregistrés dans le journal.
 
 ---
 
@@ -40,7 +40,7 @@
 | 2 | Réservations et lignes | Terminé (à tester au navigateur) | 2026-12-09 |
 | 3 | Tri, recherche et filtres | Terminé (à tester au navigateur) | 2026-12-09 |
 | 4 | Formulaires complets | En cours | — |
-| 5 | Suppression logique et suppression définitive | À faire | — |
+| 5 | Suppression logique et suppression définitive | Terminé (clients/voyages archivables) | 2026-12-11 |
 | 6 | Tableau de bord | Terminé (à tester au navigateur) | 2026-12-09 |
 | 7 | Profil et paramètres | Terminé | 2026-12-09 |
 | 8 | Navigation et retours à l'utilisateur | Terminé (à tester au navigateur) | 2026-12-09 |
@@ -127,15 +127,15 @@ Les catégories, départs et réservations ont aussi des requêtes serveur filtr
 
 ## Étape 5 : Suppression logique et suppression définitive
 
-- [ ] Champ `deleted_at` présent sur les entités concernées
-- [ ] La suppression normale remplit `deleted_at` au lieu d'effacer la ligne
-- [ ] Les listes et les recherches ignorent les lignes supprimées
+- [x] Champ `deleted_at` présent sur les clients et produits (voyages)
+- [x] L'archivage remplit `deleted_at` au lieu d'effacer la ligne
+- [x] Les listes, recherches, sélections et nouvelles réservations ignorent les lignes archivées
 - [ ] Suppression définitive réservée à l'administrateur
-- [ ] Règle appliquée aux données liées (blocage, cascade ou autre) documentée
+- [x] Règle appliquée aux données liées (archivage conservant les références historiques) documentée
 
 **Règle choisie pour les données liées et justification :**
 
-Les fiches client non liées sont supprimées définitivement après confirmation; leurs commandes sont conservées et leur `client_id` devient `NULL`. Une fiche liée à un compte utilisateur ne peut pas être supprimée ou détachée tant que ce compte a le rôle `utilisateur`. La corbeille et `deleted_at` ne sont pas implémentés.
+Les fiches client non liées et les voyages sont archivés après confirmation dans `deleted_at`; ils sont masqués des vues actives et restaurables depuis `/corbeille`. Les commandes, lignes et sièges restent liés, sans libération implicite des places. Une fiche liée à un compte utilisateur ne peut pas être archivée. Un voyage restauré reste désactivé jusqu'à réactivation. La suppression définitive depuis la corbeille n'est pas implémentée.
 
 ---
 

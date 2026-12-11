@@ -369,7 +369,12 @@ Flight::route('POST /commandes', function () {
     }
 
     try {
-        $orderId = Commande::createWithLines($database, $clientId, $validatedLines['lines']);
+        $orderId = Commande::createWithLines(
+            $database,
+            $clientId,
+            $validatedLines['lines'],
+            (int) $user['id']
+        );
     } catch (InvalidArgumentException|DomainException $exception) {
         Flight::app()->response()->status(
             $exception instanceof DomainException ? 409 : 422
@@ -479,7 +484,12 @@ Flight::route('POST /commandes/@id/modifier', function ($id) {
     }
 
     try {
-        Commande::updatePendingLines($database, (int) $orderId, $validatedLines['lines']);
+        Commande::updatePendingLines(
+            $database,
+            (int) $orderId,
+            $validatedLines['lines'],
+            (int) $user['id']
+        );
     } catch (InvalidArgumentException|DomainException $exception) {
         Flight::app()->response()->status(409);
         renderOrderForm(
@@ -504,13 +514,19 @@ Flight::route('POST /commandes/@id/statut', function ($id) {
         renderNotFoundPage();
         return;
     }
-    $actor = requireRole($newStatus === 'annulee'
+    $user = requireRole($newStatus === 'annulee'
         ? ['gestionnaire']
         : ['administrateur', 'gestionnaire']);
     if (!validCsrfToken()) {
         Flight::app()->response()->status(400);
         $error = 'Le formulaire a expiré. Veuillez réessayer.';
-    } elseif (!Commande::changeStatus(Flight::app()->get('db'), (int) $orderId, $newStatus, $actor['role'])) {
+    } elseif (!Commande::changeStatus(
+        Flight::app()->get('db'),
+        (int) $orderId,
+        $newStatus,
+        $user['role'],
+        (int) $user['id']
+    )) {
         Flight::app()->response()->status(409);
         $error = 'Ce changement de statut n’est pas autorisé.';
     } else {

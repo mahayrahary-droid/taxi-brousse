@@ -163,12 +163,24 @@ class Commande
         return $statement->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public static function createWithLines(PDO $database, int $clientId, array $lines): int
-    {
+    public static function createWithLines(
+        PDO $database,
+        int $clientId,
+        array $lines,
+        ?int $actorUserId = null
+    ): int {
         $database->exec('PRAGMA busy_timeout = 5000');
         $database->beginTransaction();
 
         try {
+            $clientStatement = $database->prepare(
+                'SELECT 1 FROM clients WHERE id = :id AND deleted_at IS NULL'
+            );
+            $clientStatement->execute(['id' => $clientId]);
+            if ($clientStatement->fetchColumn() === false) {
+                throw new InvalidArgumentException('Le client choisi n’est plus disponible.');
+            }
+
             self::lockProducts($database, $lines);
             self::rejectDuplicateProducts($lines);
             $productPrices = self::activeProductPrices($database, $lines);
@@ -215,6 +227,17 @@ class Commande
                 self::insertSeats($database, $lineId, (int) $line['produit_id'], $line['places']);
             }
 
+            AuditLog::record(
+                $database,
+                $actorUserId,
+                'reservation.created',
+                'commande',
+                $orderId,
+                [
+                    'line_count' => count($lines),
+                    'seat_count' => array_sum(array_column($lines, 'quantite')),
+                ]
+            );
             $database->commit();
             return $orderId;
         } catch (Throwable $exception) {
@@ -225,8 +248,12 @@ class Commande
         }
     }
 
-    public static function updatePendingLines(PDO $database, int $orderId, array $lines): void
-    {
+    public static function updatePendingLines(
+        PDO $database,
+        int $orderId,
+        array $lines,
+        ?int $actorUserId = null
+    ): void {
         $database->beginTransaction();
 
         try {
@@ -287,6 +314,17 @@ class Commande
                 self::insertSeats($database, $lineId, (int) $productId, $line['places']);
             }
 
+            AuditLog::record(
+                $database,
+                $actorUserId,
+                'reservation.updated',
+                'commande',
+                $orderId,
+                [
+                    'line_count' => count($lines),
+                    'seat_count' => array_sum(array_column($lines, 'quantite')),
+                ]
+            );
             $database->commit();
         } catch (Throwable $exception) {
             if ($database->inTransaction()) {
@@ -296,8 +334,13 @@ class Commande
         }
     }
 
-    public static function changeStatus(PDO $database, int $id, string $newStatus, string $actorRole): bool
-    {
+    public static function changeStatus(
+        PDO $database,
+        int $id,
+        string $newStatus,
+        string $actorRole,
+        ?int $actorUserId = null
+    ): bool {
         if (
             !in_array($newStatus, ['confirmee', 'annulee'], true)
             || !in_array($actorRole, ['administrateur', 'gestionnaire'], true)
@@ -308,6 +351,14 @@ class Commande
 
         $database->beginTransaction();
         try {
+            $currentStatus = $database->prepare('SELECT statut FROM commandes WHERE id = :id');
+            $currentStatus->execute(['id' => $id]);
+            $previousStatus = $currentStatus->fetchColumn();
+            if ($previousStatus === false) {
+                $database->rollBack();
+                return false;
+            }
+
             $statement = $database->prepare(
                 "UPDATE commandes
                  SET statut = :new_status
@@ -342,6 +393,14 @@ class Commande
                 $releaseSeats->execute(['commande_id' => $id]);
             }
 
+            AuditLog::record(
+                $database,
+                $actorUserId,
+                'reservation.status_changed',
+                'commande',
+                $id,
+                ['from' => $previousStatus, 'to' => $newStatus]
+            );
             $database->commit();
             return true;
         } catch (Throwable $exception) {
@@ -368,7 +427,8 @@ class Commande
         }
         $statement = $database->prepare(
             "SELECT id, prix, date_depart FROM produits
-             WHERE actif = 1 AND prix > 0 AND date_depart <> '' AND date_depart >= :now
+             WHERE deleted_at IS NULL AND actif = 1 AND prix > 0
+               AND date_depart <> '' AND date_depart >= :now
                AND strftime('%Y-%m-%d %H:%M:%S', date_depart) = date_depart
                AND id IN (" . implode(', ', $placeholders) . ')'
         );
@@ -430,7 +490,7 @@ class Commande
 
         $productStatement = $database->prepare(
             "SELECT id, places_totales, actif, prix, date_depart
-             FROM produits WHERE id = :id"
+             FROM produits WHERE id = :id AND deleted_at IS NULL"
         );
         $productStatement->execute(['id' => $line['produit_id']]);
         $product = $productStatement->fetch(PDO::FETCH_ASSOC);
