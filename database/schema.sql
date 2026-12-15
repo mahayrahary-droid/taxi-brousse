@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
     mot_de_passe TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'utilisateur'
         CHECK (role IN ('administrateur', 'gestionnaire', 'utilisateur')),
+    email_verified_at TEXT,
     date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -25,6 +26,22 @@ CREATE INDEX IF NOT EXISTS idx_password_resets_email
     ON password_resets(email COLLATE NOCASE, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_password_resets_ip
     ON password_resets(requested_ip, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    utilisateur_id INTEGER NOT NULL,
+    token TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_token
+    ON email_verification_tokens(token);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_utilisateur
+    ON email_verification_tokens(utilisateur_id, expires_at DESC);
 
 CREATE TABLE IF NOT EXISTS user_preferences (
     utilisateur_id INTEGER PRIMARY KEY,

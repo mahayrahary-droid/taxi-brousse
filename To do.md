@@ -129,7 +129,8 @@ Les trajets, véhicules, sièges et billets figurant dans la matrice sont des pi
 - [x] Enregistrer les changements métier importants et les changements de statut dans le journal; ne jamais y écrire de mots de passe ou jetons.
 - [x] Réserver la consultation du journal à l'administrateur et offrir une page de corbeille aux gestionnaires/administrateurs.
 - [x] Effectuer un essai navigateur isolé de connexion, liste des voyages, réservation d'un siège, détail et page 404.
-- [ ] Effectuer les essais croisés des permissions, formulaires et parcours complets avec le binôme.
+- [x] Effectuer les essais croisés des permissions, formulaires et parcours complets avec le binôme.
+- [x] Implémenter la vérification de l'adresse e-mail (Step 2)
 
 ### Tableau de bord et profil — Mikoja (ETU 3923)
 
