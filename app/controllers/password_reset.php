@@ -107,14 +107,17 @@ Flight::route('POST /forgot-password', function () {
 
     $database = Flight::app()->get('db');
     $user = Utilisateur::findByEmail($database, $submittedEmail);
+    $clientIp = (string) ($_SERVER['REMOTE_ADDR'] ?? 'inconnue');
+    $rateLimited = !PasswordReset::canRequest($database, $submittedEmail, $clientIp);
     $demo = null;
 
-    if ($user !== null && PasswordReset::canRequest($database, (int) $user['id'])) {
-        $token = PasswordReset::generateToken();
-        $createdAt = DateMetier::now();
+    $createdAt = DateMetier::now();
+    try {
+        $database->beginTransaction();
+        $requestId = PasswordReset::recordAttempt($database, $submittedEmail, $clientIp, $createdAt);
 
-        try {
-            $database->beginTransaction();
+        if ($user !== null && !$rateLimited) {
+            $token = PasswordReset::generateToken();
             PasswordReset::invalidateActive(
                 $database,
                 (int) $user['id'],
@@ -126,7 +129,8 @@ Flight::route('POST /forgot-password', function () {
                 (int) $user['id'],
                 $emailId,
                 $token,
-                $createdAt
+                $createdAt,
+                $requestId
             );
             $database->commit();
 
@@ -139,12 +143,14 @@ Flight::route('POST /forgot-password', function () {
                 'created_at' => $createdAt->format('Y-m-d H:i:s'),
                 'expires_at' => $reset['date_expiration'],
             ];
-        } catch (Throwable $exception) {
-            if ($database->inTransaction()) {
-                $database->rollBack();
-            }
-            error_log('Échec de préparation d’une réinitialisation de mot de passe.');
+        } else {
+            $database->commit();
         }
+    } catch (Throwable $exception) {
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
+        error_log('Échec de préparation d’une réinitialisation de mot de passe.');
     }
 
     if ($demo === null) {

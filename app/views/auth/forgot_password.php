@@ -1,7 +1,7 @@
 <div class="auth-heading">
     <span class="eyebrow">Accès au compte</span>
     <h1>Mot de passe oublié</h1>
-    <p>Saisissez l’adresse e-mail associée à votre compte. Un lien de réinitialisation vous sera préparé.</p>
+    <p>Indiquez l’adresse e-mail associée à votre compte. Si un compte correspond, un lien de réinitialisation sera préparé dans un e-mail simulé.</p>
 </div>
 
 <form method="post" action="/forgot-password" class="auth-form">
@@ -18,8 +18,9 @@
             placeholder="nom@exemple.com"
             value="<?= escape((string) ($data['email'] ?? '')) ?>"
         >
+        <div class="form-text">La réponse reste identique que l’adresse existe ou non. Aucun e-mail réel n’est envoyé.</div>
     </div>
     <button class="btn btn-emerald btn-lg w-100" type="submit">Demander la réinitialisation</button>
 </form>
 
-<p class="auth-switch"><a href="/login">← Retour à la connexion</a></p>
+<p class="auth-switch">Vous vous souvenez de votre mot de passe ? <a href="/login">Retour à la connexion</a></p>

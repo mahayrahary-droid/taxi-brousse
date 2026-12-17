@@ -23,6 +23,9 @@ $lineValues = $formValues['lignes'] ?? [['produit_id' => '', 'places' => []]];
     <form method="post" action="<?= $isEditingOrder ? '/commandes/' . (int) $orderId . '/modifier' : '/commandes' ?>"
         class="auth-form table-card p-3 p-md-4" data-loading data-loading-label="Enregistrement...">
         <input type="hidden" name="csrf_token" value="<?= escape($csrfToken) ?>">
+        <?php if (!$isEditingOrder): ?>
+            <input type="hidden" name="idempotency_token" value="<?= escape($formValues['idempotency_token'] ?? '') ?>">
+        <?php endif; ?>
         <div class="mb-4">
             <?php if ($isRegularUser): ?>
                 <span class="form-label d-block">Client</span>

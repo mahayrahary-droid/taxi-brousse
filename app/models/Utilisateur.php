@@ -192,7 +192,7 @@ class Utilisateur
     public static function userById(PDO $database, int $userId): ?array
     {
         $statement = $database->prepare(
-            'SELECT id, nom, email
+            'SELECT id, nom, email, role
              FROM utilisateurs
              WHERE id = :id AND role = :role'
         );
@@ -231,5 +231,57 @@ class Utilisateur
             'id' => $userId,
             'role' => 'utilisateur',
         ]);
+    }
+
+    public static function roles(): array
+    {
+        return ['utilisateur', 'gestionnaire', 'administrateur'];
+    }
+
+    public static function roleLabel(string $role): string
+    {
+        return [
+            'utilisateur' => 'Utilisateur',
+            'gestionnaire' => 'Gestionnaire',
+            'administrateur' => 'Administrateur',
+        ][$role] ?? $role;
+    }
+
+    public static function changeRole(
+        PDO $database,
+        int $userId,
+        string $role,
+        ?int $actorUserId = null
+    ): bool {
+        if (!in_array($role, self::roles(), true)) {
+            throw new InvalidArgumentException('Rôle invalide.');
+        }
+
+        $current = self::findById($database, $userId);
+        if (!$current || $current['role'] === $role) {
+            return false;
+        }
+
+        $statement = $database->prepare(
+            'UPDATE utilisateurs SET role = :role WHERE id = :id'
+        );
+        $statement->execute([
+            'role' => $role,
+            'id' => $userId,
+        ]);
+        if ($statement->rowCount() !== 1) {
+            return false;
+        }
+
+        AuditLog::record(
+            $database,
+            $actorUserId,
+            'account.role_changed',
+            'utilisateur',
+            $userId,
+            ['from' => $current['role'], 'to' => $role]
+        );
+
+        return true;
     }
 }

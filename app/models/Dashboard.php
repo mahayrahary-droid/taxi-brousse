@@ -66,4 +66,44 @@ class Dashboard
 
         return $days;
     }
+
+    public static function alerts(PDO $database): array
+    {
+        $now = DateMetier::nowForDatabase();
+
+        $lowStockStatement = $database->prepare(
+            "SELECT COUNT(*)
+             FROM produits p
+             WHERE p.deleted_at IS NULL
+               AND p.actif = 1
+               AND p.prix > 0
+               AND p.places_totales > 0
+               AND p.date_depart >= :now
+               AND strftime('%Y-%m-%d %H:%M:%S', p.date_depart) = p.date_depart
+               AND (
+                   p.places_totales - (
+                       SELECT COUNT(*)
+                       FROM places_reservees pr
+                       WHERE pr.produit_id = p.id AND pr.active = 1
+                   )
+               ) * 4 < p.places_totales"
+        );
+        $lowStockStatement->execute(['now' => $now]);
+
+        $lateOrderStatement = $database->prepare(
+            "SELECT COUNT(*)
+             FROM commandes co
+             LEFT JOIN paiements pa ON pa.commande_id = co.id
+             WHERE co.statut <> 'annulee'
+               AND pa.id IS NULL
+               AND co.date_limite_paiement IS NOT NULL
+               AND co.date_limite_paiement < :now"
+        );
+        $lateOrderStatement->execute(['now' => $now]);
+
+        return [
+            'lowStockCount' => (int) $lowStockStatement->fetchColumn(),
+            'lateOrderCount' => (int) $lateOrderStatement->fetchColumn(),
+        ];
+    }
 }

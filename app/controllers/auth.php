@@ -102,6 +102,14 @@ Flight::route('POST /login', function () {
     $user = Utilisateur::findByEmail($database, $email);
 
     if (!$user || !password_verify($password, $user['mot_de_passe'])) {
+        AuditLog::record(
+            $database,
+            $user ? (int) $user['id'] : null,
+            'auth.login_failed',
+            'utilisateur',
+            $user ? (int) $user['id'] : null,
+            ['email' => $email]
+        );
         renderPage('auth/login.php', 'Connexion', 'auth', [
             'error' => 'Adresse e-mail ou mot de passe incorrect.',
         ]);
@@ -258,6 +266,79 @@ Flight::route('POST /profile', function () {
         'name' => is_string($name) ? $name : '',
         'email' => is_string($email) ? $email : '',
     ]);
+});
+
+Flight::route('GET /preferences', function () {
+    $user = requireLogin();
+    $preferences = Preference::get(Flight::app()->get('db'), (int) $user['id']);
+
+    renderPage('auth/preferences.php', 'Préférences', 'main', [
+        'preferences' => $preferences,
+        'languages' => Preference::LANGUAGES,
+    ]);
+});
+
+Flight::route('POST /preferences', function () {
+    $user = requireLogin();
+    $database = Flight::app()->get('db');
+
+    if (!validCsrfToken()) {
+        Flight::app()->response()->status(400);
+        renderPage('auth/preferences.php', 'Préférences', 'main', [
+            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
+            'preferences' => Preference::get($database, (int) $user['id']),
+            'languages' => Preference::LANGUAGES,
+        ]);
+        return;
+    }
+
+    $language = $_POST['langue'] ?? '';
+    $notifications = isset($_POST['notifications']) && $_POST['notifications'] === '1';
+
+    if (!is_string($language) || !array_key_exists($language, Preference::LANGUAGES)) {
+        Flight::app()->response()->status(422);
+        renderPage('auth/preferences.php', 'Préférences', 'main', [
+            'error' => 'Veuillez choisir une langue valide.',
+            'preferences' => Preference::get($database, (int) $user['id']),
+            'languages' => Preference::LANGUAGES,
+        ]);
+        return;
+    }
+
+    try {
+        AuditLog::transaction($database, function () use (
+            $database,
+            $user,
+            $language,
+            $notifications
+        ): void {
+            Preference::save($database, (int) $user['id'], $language, $notifications);
+            AuditLog::record(
+                $database,
+                (int) $user['id'],
+                'account.preferences_updated',
+                'utilisateur',
+                (int) $user['id'],
+                [
+                    'langue' => $language,
+                    'notifications' => $notifications ? 1 : 0,
+                ]
+            );
+        });
+    } catch (Throwable $exception) {
+        Flight::app()->response()->status(422);
+        renderPage('auth/preferences.php', 'Préférences', 'main', [
+            'error' => 'Les préférences n’ont pas pu être enregistrées.',
+            'preferences' => Preference::get($database, (int) $user['id']),
+            'languages' => Preference::LANGUAGES,
+        ]);
+        return;
+    }
+
+    $GLOBALS['app_language'] = $language;
+    unset($_SESSION['csrf_token']);
+    $_SESSION['flash_message'] = tr('prefs.saved');
+    Flight::redirect('/preferences');
 });
 
 Flight::route('GET /admin/gestionnaires', function () {
@@ -491,19 +572,25 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
 
     $name = $_POST['nom'] ?? '';
     $email = $_POST['email'] ?? '';
+    $role = $_POST['role'] ?? $account['role'];
 
-    if (!is_string($name) || !is_string($email)) {
+    if (!is_string($name) || !is_string($email) || !is_string($role)) {
         $error = 'Veuillez vérifier les informations saisies.';
     } elseif (trim($name) === '' || strlen(trim($name)) > 100) {
         $error = 'Le nom est obligatoire et ne peut pas dépasser 100 caractères.';
     } elseif (!filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
         $error = 'Veuillez saisir une adresse e-mail valide.';
+    } elseif (!in_array($role, Utilisateur::roles(), true)) {
+        $error = 'Le rôle choisi est invalide.';
     } else {
         $name = trim($name);
         $email = trim($email);
+        $roleChanged = $role !== $account['role'];
 
         if (Utilisateur::emailInUse($database, $email, $userId)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
+        } elseif ($roleChanged && (int) $actor['id'] === $userId) {
+            $error = 'Vous ne pouvez pas modifier votre propre rôle.';
         } else {
             $accountChanged = $name !== $account['nom']
                 || strcasecmp($email, $account['email']) !== 0;
@@ -512,6 +599,9 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
             try {
                 Utilisateur::updateUser($database, $userId, $name, $email);
                 Client::syncLinkedProfile($database, $userId, $name, $email);
+                if ($roleChanged) {
+                    Utilisateur::changeRole($database, $userId, $role, (int) $actor['id']);
+                }
                 AuditLog::record(
                     $database,
                     (int) $actor['id'],
@@ -521,6 +611,7 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
                     ['fields' => array_values(array_filter([
                         $name !== $account['nom'] ? 'nom' : null,
                         $email !== $account['email'] ? 'email' : null,
+                        $roleChanged ? 'role' : null,
                     ]))]
                 );
                 $database->commit();
@@ -547,6 +638,7 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
             'id' => $userId,
             'nom' => is_string($name) ? $name : '',
             'email' => is_string($email) ? $email : '',
+            'role' => is_string($role) ? $role : $account['role'],
         ],
     ]);
 });
@@ -562,6 +654,7 @@ Flight::route('GET /dashboard', function () {
             'pendingOrders' => Dashboard::pendingOrderCount($database),
             'confirmedOrderValue' => Dashboard::confirmedOrderValue($database),
             'dailyOrders' => Dashboard::dailyOrderCounts($database),
+            'dashboardAlerts' => Dashboard::alerts($database),
         ];
         $latestUsers = $user['role'] === 'administrateur'
             ? Utilisateur::latestUsers($database)
@@ -579,6 +672,7 @@ Flight::route('GET /dashboard', function () {
     renderPage('dashboard/index.php', 'Tableau de bord', 'main', [
         'clientCount' => $dashboardMetrics['clientCount'],
         'dashboardMetrics' => $dashboardMetrics,
+        'dashboardAlerts' => $dashboardMetrics['dashboardAlerts'],
         'latestUsers' => $latestUsers,
     ]);
 });

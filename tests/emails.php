@@ -11,6 +11,7 @@ require dirname(__DIR__) . '/app/models/Produit.php';
 require dirname(__DIR__) . '/app/models/Commande.php';
 require dirname(__DIR__) . '/app/models/Paiement.php';
 require dirname(__DIR__) . '/app/models/Email.php';
+require dirname(__DIR__) . '/app/models/Preference.php';
 require dirname(__DIR__) . '/app/controllers/auth_helpers.php';
 
 date_default_timezone_set('Indian/Antananarivo');

@@ -39,11 +39,19 @@
         <?php endif; ?>
         <input type="hidden" name="tri" value="<?= escape($sort) ?>">
         <input type="hidden" name="ordre" value="<?= escape($direction) ?>">
+        <input type="hidden" name="stock" value="<?= escape($stockFilter) ?>">
         <button class="btn btn-success" type="submit">Filtrer</button>
-        <?php if ($search !== '' || $selectedCategoryId !== null || $productStatus !== ''): ?>
+        <?php if ($search !== '' || $selectedCategoryId !== null || $productStatus !== '' || $stockFilter !== ''): ?>
             <a class="btn btn-outline-secondary" href="/produits">Effacer</a>
         <?php endif; ?>
     </form>
+
+    <?php if ($stockFilter === 'bas'): ?>
+        <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2" role="status">
+            <span><strong>Filtre actif : stock bas.</strong> Seuls les voyages actifs dont les places restantes représentent moins de 25 % de la capacité sont affichés.</span>
+            <a class="btn btn-sm btn-outline-secondary" href="/produits">Retirer le filtre</a>
+        </div>
+    <?php endif; ?>
 
     <?php if (!$products): ?>
         <div class="alert alert-info" role="status">

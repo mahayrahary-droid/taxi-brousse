@@ -23,30 +23,12 @@ $token = $data['token'] ?? '';
 
         <div class="mb-3">
             <label class="form-label" for="nouveau_mot_de_passe">Nouveau mot de passe</label>
-            <input
-                class="form-control form-control-lg"
-                id="nouveau_mot_de_passe"
-                name="nouveau_mot_de_passe"
-                type="password"
-                minlength="8"
-                required
-                autocomplete="new-password"
-                placeholder="8 caractères minimum"
-            >
+            <input class="form-control form-control-lg" id="nouveau_mot_de_passe" name="nouveau_mot_de_passe" type="password" minlength="8" required autocomplete="new-password" placeholder="8 caractères minimum">
         </div>
 
         <div class="mb-4">
             <label class="form-label" for="confirmation_mot_de_passe">Confirmer le nouveau mot de passe</label>
-            <input
-                class="form-control form-control-lg"
-                id="confirmation_mot_de_passe"
-                name="confirmation_mot_de_passe"
-                type="password"
-                minlength="8"
-                required
-                autocomplete="new-password"
-                placeholder="Répétez le mot de passe"
-            >
+            <input class="form-control form-control-lg" id="confirmation_mot_de_passe" name="confirmation_mot_de_passe" type="password" minlength="8" required autocomplete="new-password" placeholder="Répétez le mot de passe">
         </div>
 
         <button class="btn btn-emerald btn-lg w-100" type="submit">Réinitialiser le mot de passe</button>

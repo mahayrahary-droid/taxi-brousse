@@ -5,7 +5,34 @@ CREATE TABLE IF NOT EXISTS utilisateurs (
     mot_de_passe TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'utilisateur'
         CHECK (role IN ('administrateur', 'gestionnaire', 'utilisateur')),
+    email_verified_at TEXT,
     date_creation TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS email_verification_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    utilisateur_id INTEGER NOT NULL,
+    token TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_token
+    ON email_verification_tokens(token);
+
+CREATE INDEX IF NOT EXISTS idx_email_verification_tokens_utilisateur
+    ON email_verification_tokens(utilisateur_id, expires_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+    utilisateur_id INTEGER PRIMARY KEY,
+    langue TEXT NOT NULL DEFAULT 'fr'
+        CHECK (langue IN ('fr', 'mg')),
+    notifications INTEGER NOT NULL DEFAULT 1
+        CHECK (notifications IN (0, 1)),
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS clients (
@@ -50,6 +77,7 @@ CREATE TABLE IF NOT EXISTS commandes (
     date_limite_paiement TEXT,
     statut TEXT NOT NULL DEFAULT 'confirmee'
         CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
+    idempotency_token TEXT,
     FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
 );
 
@@ -87,6 +115,9 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 
 CREATE INDEX IF NOT EXISTS idx_commandes_client_date
     ON commandes(client_id, date_commande DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_commandes_idempotency
+    ON commandes(idempotency_token)
+    WHERE idempotency_token IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created
     ON audit_logs(created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_lignes_commande_commande
@@ -141,16 +172,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_emails_retard_commande_utilisateur_unique
 
 CREATE TABLE IF NOT EXISTS password_resets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    utilisateur_id INTEGER NOT NULL,
-    token_hash TEXT NOT NULL UNIQUE,
+    utilisateur_id INTEGER,
+    email TEXT NOT NULL COLLATE NOCASE,
+    token_hash TEXT UNIQUE,
     email_id INTEGER,
     date_creation TEXT NOT NULL,
-    date_expiration TEXT NOT NULL,
+    date_expiration TEXT,
     date_utilisation TEXT,
-    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE CASCADE,
+    requested_ip TEXT,
+    FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE SET NULL,
     FOREIGN KEY (email_id) REFERENCES emails(id) ON DELETE SET NULL
 );
 
+CREATE INDEX IF NOT EXISTS idx_password_resets_token
+    ON password_resets(token_hash);
+CREATE INDEX IF NOT EXISTS idx_password_resets_email
+    ON password_resets(email COLLATE NOCASE, date_creation DESC);
+CREATE INDEX IF NOT EXISTS idx_password_resets_ip
+    ON password_resets(requested_ip, date_creation DESC);
 CREATE INDEX IF NOT EXISTS idx_password_resets_utilisateur_date
     ON password_resets(utilisateur_id, date_creation DESC);
 CREATE INDEX IF NOT EXISTS idx_password_resets_expiration

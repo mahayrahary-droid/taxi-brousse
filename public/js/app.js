@@ -41,6 +41,9 @@ document.querySelectorAll('form[data-loading]').forEach((form) => {
             return;
         }
 
+        if (!submitButton.dataset.originalLabel) {
+            submitButton.dataset.originalLabel = submitButton.textContent;
+        }
         submitButton.disabled = true;
         submitButton.textContent = form.dataset.loadingLabel || 'Chargement...';
         form.setAttribute('aria-busy', 'true');

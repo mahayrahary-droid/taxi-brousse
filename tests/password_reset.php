@@ -1,6 +1,7 @@
 <?php
 
 if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_save_path(sys_get_temp_dir());
     session_start(['use_cookies' => 0]);
 }
 
@@ -16,6 +17,7 @@ require dirname(__DIR__) . '/app/models/Commande.php';
 require dirname(__DIR__) . '/app/models/Paiement.php';
 require dirname(__DIR__) . '/app/models/Email.php';
 require dirname(__DIR__) . '/app/models/PasswordReset.php';
+require dirname(__DIR__) . '/app/models/Preference.php';
 require dirname(__DIR__) . '/app/controllers/auth_helpers.php';
 
 date_default_timezone_set('Indian/Antananarivo');
@@ -32,6 +34,20 @@ require dirname(__DIR__) . '/app/controllers/password_reset.php';
 require dirname(__DIR__) . '/app/controllers/auth.php';
 
 $routes = Flight::router()->getRoutes();
+$resetRouteCounts = [];
+foreach ($routes as $route) {
+    if (in_array($route->pattern, ['/forgot-password', '/forgot-password/email', '/reset-password'], true)) {
+        foreach (array_intersect($route->methods, ['GET', 'POST']) as $method) {
+            $key = $method . ' ' . $route->pattern;
+            $resetRouteCounts[$key] = ($resetRouteCounts[$key] ?? 0) + 1;
+        }
+    }
+}
+foreach ($resetRouteCounts as $routeName => $count) {
+    if ($count !== 1) {
+        throw new RuntimeException('La route de réinitialisation est dupliquée : ' . $routeName);
+    }
+}
 $routeCallback = static function (string $method, string $pattern) use ($routes): callable {
     foreach ($routes as $route) {
         if ($route->pattern === $pattern && in_array($method, $route->methods, true)) {
@@ -52,12 +68,16 @@ $callRoute = static function (
     array $get = [],
     array $post = [],
     array $session = [],
-    string $uri = '/'
+    string $uri = '/',
+    ?string $ip = null
 ): array {
+    static $requestNumber = 0;
+    $requestNumber++;
     $_GET = $get;
     $_POST = $post;
     $_SESSION = $session;
     $_SERVER['REQUEST_URI'] = $uri;
+    $_SERVER['REMOTE_ADDR'] = $ip ?? '192.0.2.' . (($requestNumber % 254) + 1);
     Flight::app()->response()->status(200);
     ob_start();
     $callback();
@@ -70,14 +90,16 @@ $callRoute = static function (
     ];
 };
 
-$requestReset = static function (string $email, string $csrf) use ($callRoute, $routeCallback): array {
-    return $callRoute(
+$requestReset = static function (string $email, string $csrf, ?string $ip = null) use ($callRoute, $routeCallback): array {
+    $result = $callRoute(
         $routeCallback('POST', '/forgot-password'),
         [],
         ['csrf_token' => $csrf, 'email' => $email],
         ['csrf_token' => $csrf],
-        '/forgot-password'
+        '/forgot-password',
+        $ip
     );
+    return $result;
 };
 
 $userAId = Utilisateur::create($database, 'Alice', 'alice@example.test', 'old-password-A');
@@ -185,8 +207,9 @@ $unknownRequest = $requestReset('ghost@example.test', 'csrf-unknown');
 $assert($unknownRequest['status'] === 200, 'A reset request for an unknown address should return the same confirmation page.');
 $assert($unknownRequest['html'] === $existingRequest['html'], 'The confirmation page must not reveal whether the account exists.');
 $assert(
-    (int) $database->query('SELECT COUNT(*) FROM password_resets')->fetchColumn() === $resetCountBeforeUnknown,
-    'An unknown address must not create a reset token.'
+    (int) $database->query('SELECT COUNT(*) FROM password_resets')->fetchColumn() === $resetCountBeforeUnknown + 1
+    && (int) $database->query('SELECT COUNT(*) FROM password_resets WHERE token_hash IS NOT NULL')->fetchColumn() === 1,
+    'An unknown address may be rate-limited without creating a reset token.'
 );
 $assert(
     (int) $database->query('SELECT COUNT(*) FROM emails')->fetchColumn() === $emailCountBeforeUnknown,
@@ -312,7 +335,7 @@ $forgotMissingCsrf = $callRoute(
 );
 $assert($forgotMissingCsrf['status'] === 400, 'The forgot-password form must reject a missing CSRF token.');
 $assert(
-    (int) $database->query('SELECT COUNT(*) FROM password_resets')->fetchColumn() === $resetCountBeforeUnknown,
+    (int) $database->query('SELECT COUNT(*) FROM password_resets')->fetchColumn() === $resetCountBeforeUnknown + 1,
     'A CSRF failure must not create a reset token.'
 );
 
@@ -415,53 +438,31 @@ $expiredPost = $callRoute(
 $assert($expiredPost['status'] === 410, 'Posting an expired token must be refused.');
 $assert(Utilisateur::passwordMatches($database, $userCId, 'old-password-C'), 'An expired token must not change the password.');
 
-// 9. Limitation des demandes répétées.
-$firstRateRequest = $requestReset('david@example.test', 'csrf-rate-1');
-$assert($firstRateRequest['status'] === 200, 'The first reset request should be accepted.');
-$rateCountAfterFirst = (int) $database->query(
-    "SELECT COUNT(*) FROM password_resets WHERE utilisateur_id = $userDId"
-)->fetchColumn();
-$rateEmailCountAfterFirst = (int) $database->query(
-    "SELECT COUNT(*) FROM emails WHERE utilisateur_id = $userDId AND type = 'mot_de_passe'"
-)->fetchColumn();
-$assert($rateCountAfterFirst === 1 && $rateEmailCountAfterFirst === 1, 'The first request should create one token and one simulated email.');
-
-$secondRateRequest = $requestReset('david@example.test', 'csrf-rate-2');
-$assert($secondRateRequest['status'] === 200, 'A repeated reset request should still show the generic confirmation.');
+// 9. Limitation par adresse et par IP avec une réponse générique.
+$rateTestIp = '198.51.100.44';
+$firstRateRequest = $requestReset('david@example.test', 'csrf-rate-1', $rateTestIp);
+$secondRateRequest = $requestReset('david@example.test', 'csrf-rate-2', $rateTestIp);
+$thirdRateRequest = $requestReset('david@example.test', 'csrf-rate-3', $rateTestIp);
+$fourthRateRequest = $requestReset('david@example.test', 'csrf-rate-4', $rateTestIp);
+$assert($firstRateRequest['status'] === 200 && $secondRateRequest['status'] === 200, 'Requests below the per-address limit should be accepted.');
+$assert($thirdRateRequest['status'] === 200 && $fourthRateRequest['status'] === 200, 'Limited requests must still display the generic confirmation.');
 $assert(
-    (int) $database->query("SELECT COUNT(*) FROM password_resets WHERE utilisateur_id = $userDId")->fetchColumn() === 1,
-    'The per-account cooldown must prevent a second token immediately.'
-);
-$assert(
-    (int) $database->query("SELECT COUNT(*) FROM emails WHERE utilisateur_id = $userDId AND type = 'mot_de_passe'")->fetchColumn() === 1,
-    'The per-account cooldown must prevent a second simulated email immediately.'
+    $firstRateRequest['html'] === $fourthRateRequest['html']
+    && (int) $database->query("SELECT COUNT(*) FROM emails WHERE utilisateur_id = $userDId AND type = 'mot_de_passe'")->fetchColumn() === 3,
+    'The fourth request must be limited without changing the visible response or creating another email.'
 );
 
-$database->prepare(
-    'UPDATE password_resets SET date_creation = :created_at WHERE utilisateur_id = :user_id'
-)->execute([
-    'created_at' => DateMetier::now()->modify('-10 minutes')->format('Y-m-d H:i:s'),
-    'user_id' => $userDId,
-]);
-$insertReset = $database->prepare(
-    'INSERT INTO password_resets
-        (utilisateur_id, token_hash, email_id, date_creation, date_expiration)
-     VALUES
-        (:user_id, :token_hash, NULL, :created_at, :expires_at)'
-);
-for ($index = 0; $index < 4; $index++) {
-    $insertReset->execute([
-        'user_id' => $userDId,
-        'token_hash' => PasswordReset::hashToken(PasswordReset::generateToken()),
-        'created_at' => DateMetier::now()->modify('-10 minutes')->format('Y-m-d H:i:s'),
-        'expires_at' => DateMetier::now()->modify('+20 minutes')->format('Y-m-d H:i:s'),
-    ]);
+for ($attempt = 1; $attempt <= PasswordReset::MAX_REQUESTS_PER_IP; $attempt++) {
+    PasswordReset::recordAttempt(
+        $database,
+        'different-' . $attempt . '@example.test',
+        '198.51.100.99',
+        DateMetier::now()
+    );
 }
-$hourlyRateRequest = $requestReset('david@example.test', 'csrf-rate-3');
-$assert($hourlyRateRequest['status'] === 200, 'The hourly limit should still show the generic confirmation.');
 $assert(
-    (int) $database->query("SELECT COUNT(*) FROM password_resets WHERE utilisateur_id = $userDId")->fetchColumn() === 5,
-    'The hourly limit must prevent additional tokens after five requests.'
+    !PasswordReset::canRequest($database, 'another@example.test', '198.51.100.99'),
+    'The per-IP limit must block requests for other addresses from the same IP.'
 );
 
 // 10. Le changement de mot de passe depuis le profil continue de fonctionner.
@@ -512,6 +513,76 @@ $assert(
 $assert(
     $database->query('PRAGMA foreign_key_check')->fetch(PDO::FETCH_ASSOC) === false,
     'Password reset relations must pass the foreign-key check.'
+);
+
+$legacyDatabase = new PDO('sqlite::memory:');
+$legacyDatabase->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$legacyDatabase->exec('CREATE TABLE utilisateurs (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE)');
+$legacyDatabase->exec(
+    "INSERT INTO utilisateurs (id, email) VALUES (41, 'legacy@example.test')"
+);
+$legacyDatabase->exec(
+    'CREATE TABLE password_resets (
+        id INTEGER PRIMARY KEY,
+        email TEXT NOT NULL,
+        token_hash TEXT,
+        expires_at TEXT,
+        used_at TEXT,
+        requested_ip TEXT,
+        created_at TEXT NOT NULL
+    )'
+);
+$legacyDatabase->exec(
+    "INSERT INTO password_resets
+        (id, email, token_hash, expires_at, used_at, requested_ip, created_at)
+     VALUES (7, 'legacy@example.test', 'legacy-hash', '2025-01-01 10:30:00', NULL,
+             '203.0.113.4', '2025-01-01 10:00:00')"
+);
+migratePasswordResetTable($legacyDatabase);
+$legacyRow = $legacyDatabase->query('SELECT * FROM password_resets WHERE id = 7')->fetch(PDO::FETCH_ASSOC);
+$assert(
+    $legacyRow['utilisateur_id'] === 41
+    && $legacyRow['token_hash'] === 'legacy-hash'
+    && $legacyRow['date_expiration'] === '2025-01-01 10:30:00'
+    && $legacyRow['date_creation'] === '2025-01-01 10:00:00'
+    && $legacyRow['requested_ip'] === '203.0.113.4',
+    'Migrating the previous email/IP reset layout must preserve its history and token metadata.'
+);
+migratePasswordResetTable($legacyDatabase);
+$assert(
+    (int) $legacyDatabase->query('SELECT COUNT(*) FROM password_resets')->fetchColumn() === 1,
+    'The legacy reset table migration must be idempotent.'
+);
+
+$adminLegacyDatabase = new PDO('sqlite::memory:');
+$adminLegacyDatabase->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$adminLegacyDatabase->exec('CREATE TABLE utilisateurs (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE)');
+$adminLegacyDatabase->exec("INSERT INTO utilisateurs (id, email) VALUES (52, 'admin-legacy@example.test')");
+$adminLegacyDatabase->exec('CREATE TABLE emails (id INTEGER PRIMARY KEY)');
+$adminLegacyDatabase->exec(
+    'CREATE TABLE password_resets (
+        id INTEGER PRIMARY KEY,
+        utilisateur_id INTEGER NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        email_id INTEGER,
+        date_creation TEXT NOT NULL,
+        date_expiration TEXT NOT NULL,
+        date_utilisation TEXT
+    )'
+);
+$adminLegacyDatabase->exec(
+    "INSERT INTO password_resets
+        (id, utilisateur_id, token_hash, email_id, date_creation, date_expiration, date_utilisation)
+     VALUES (9, 52, 'admin-legacy-hash', NULL, '2025-02-01 09:00:00',
+             '2025-02-01 09:30:00', '2025-02-01 09:05:00')"
+);
+migratePasswordResetTable($adminLegacyDatabase);
+$adminLegacyRow = $adminLegacyDatabase->query('SELECT * FROM password_resets WHERE id = 9')->fetch(PDO::FETCH_ASSOC);
+$assert(
+    $adminLegacyRow['email'] === 'admin-legacy@example.test'
+    && $adminLegacyRow['token_hash'] === 'admin-legacy-hash'
+    && $adminLegacyRow['date_utilisation'] === '2025-02-01 09:05:00',
+    'Migrating the previous simulated-email reset layout must preserve its token and timestamps.'
 );
 
 session_write_close();
