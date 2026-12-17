@@ -1,5 +1,10 @@
 <?php
 
+if (PHP_SAPI === 'cli-server') {
+    $_SERVER['SCRIPT_NAME'] = '/index.php';
+    $_SERVER['PHP_SELF'] = '/index.php';
+}
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 date_default_timezone_set('Indian/Antananarivo');
@@ -26,7 +31,6 @@ require dirname(__DIR__) . '/app/models/Client.php';
 require dirname(__DIR__) . '/app/models/Categorie.php';
 require dirname(__DIR__) . '/app/models/Produit.php';
 require dirname(__DIR__) . '/app/models/Commande.php';
-require dirname(__DIR__) . '/app/models/CommandeModel.php';
 require dirname(__DIR__) . '/app/models/Paiement.php';
 require dirname(__DIR__) . '/app/models/Dashboard.php';
 require dirname(__DIR__) . '/app/controllers/auth_helpers.php';
@@ -35,12 +39,26 @@ require dirname(__DIR__) . '/app/controllers/clients.php';
 require dirname(__DIR__) . '/app/controllers/catalogue.php';
 require dirname(__DIR__) . '/app/controllers/commandes.php';
 require dirname(__DIR__) . '/app/controllers/paiements.php';
-require dirname(__DIR__) . '/api/routes.php';
 require dirname(__DIR__) . '/api/Reponse.php';
 require dirname(__DIR__) . '/api/v1/CommandeControllerV1.php';
+require dirname(__DIR__) . '/api/v2/CommandeControllerV2.php';
+require dirname(__DIR__) . '/api/routes.php';
 
 Flight::map('notFound', function () {
+    if (str_starts_with((string) Flight::request()->url, '/api')) {
+        Reponse::erreur('Route introuvable', 404);
+        return;
+    }
     renderNotFoundPage();
+});
+
+Flight::map('methodNotFound', function () {
+    if (str_starts_with((string) Flight::request()->url, '/api')) {
+        Reponse::erreur('Méthode non autorisée', 405);
+        return;
+    }
+    Flight::app()->response()->status(405);
+    echo 'Méthode non autorisée.';
 });
 
 Flight::start();

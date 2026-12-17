@@ -570,4 +570,252 @@ class Commande
             }
         }
     }
+
+    public static function valider(array $data, bool $partiel = false): array
+    {
+        $erreurs = [];
+
+        if (!array_key_exists('client_id', $data) || $data['client_id'] === '' || $data['client_id'] === null) {
+            if (!$partiel) {
+                $erreurs['client_id'] = 'obligatoire';
+            }
+        } else {
+            $clientId = filter_var(
+                $data['client_id'],
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            if ($clientId === false) {
+                $erreurs['client_id'] = 'entier positif attendu';
+            }
+        }
+
+        if (array_key_exists('date_commande', $data) && $data['date_commande'] !== null && $data['date_commande'] !== '') {
+            if (self::normaliserDate($data['date_commande']) === null) {
+                $erreurs['date_commande'] = 'date au format AAAA-MM-JJ attendue';
+            }
+        }
+
+        if (
+            array_key_exists('date_limite_paiement', $data)
+            && $data['date_limite_paiement'] !== null
+            && $data['date_limite_paiement'] !== ''
+        ) {
+            if (self::normaliserDate($data['date_limite_paiement']) === null) {
+                $erreurs['date_limite_paiement'] = 'date au format AAAA-MM-JJ attendue';
+            }
+        }
+
+        if (array_key_exists('statut', $data) && $data['statut'] !== null && $data['statut'] !== '') {
+            if (
+                !is_string($data['statut'])
+                || !array_key_exists($data['statut'], self::statuses())
+            ) {
+                $erreurs['statut'] = 'valeur parmi ' . implode(', ', array_keys(self::statuses()));
+            }
+        }
+
+        return $erreurs;
+    }
+
+    public static function lister(
+        PDO $database,
+        ?string $statut = null,
+        ?int $limite = null,
+        int $decalage = 0
+    ): array {
+        $conditions = [];
+        $parameters = [];
+
+        if ($statut !== null && $statut !== '') {
+            $conditions[] = 'co.statut = :statut';
+            $parameters['statut'] = $statut;
+        }
+
+        $whereClause = $conditions ? ' WHERE ' . implode(' AND ', $conditions) : '';
+        $sql = 'SELECT co.id, co.client_id, co.date_commande, co.date_limite_paiement, co.statut,
+                       c.nom AS client_nom, c.email AS client_email,
+                       pa.id AS paiement_id, pa.date_paiement
+                FROM commandes co
+                LEFT JOIN clients c ON c.id = co.client_id
+                LEFT JOIN paiements pa ON pa.commande_id = co.id'
+            . $whereClause
+            . ' ORDER BY co.id';
+
+        if ($limite !== null) {
+            $sql .= ' LIMIT :limite OFFSET :decalage';
+        }
+
+        $statement = $database->prepare($sql);
+        foreach ($parameters as $name => $value) {
+            $statement->bindValue(':' . $name, $value, PDO::PARAM_STR);
+        }
+        if ($limite !== null) {
+            $statement->bindValue(':limite', max(0, $limite), PDO::PARAM_INT);
+            $statement->bindValue(':decalage', max(0, $decalage), PDO::PARAM_INT);
+        }
+        $statement->execute();
+
+        return $statement->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    public static function compter(PDO $database, ?string $statut = null): int
+    {
+        if ($statut !== null && $statut !== '') {
+            $statement = $database->prepare(
+                'SELECT COUNT(*) FROM commandes WHERE statut = :statut'
+            );
+            $statement->execute(['statut' => $statut]);
+
+            return (int) $statement->fetchColumn();
+        }
+
+        return (int) $database->query('SELECT COUNT(*) FROM commandes')->fetchColumn();
+    }
+
+    public static function trouver(PDO $database, int $id): ?array
+    {
+        $statement = $database->prepare(
+            'SELECT co.id, co.client_id, co.date_commande, co.date_limite_paiement, co.statut,
+                    c.nom AS client_nom, c.email AS client_email,
+                    pa.id AS paiement_id, pa.date_paiement
+             FROM commandes co
+             LEFT JOIN clients c ON c.id = co.client_id
+             LEFT JOIN paiements pa ON pa.commande_id = co.id
+             WHERE co.id = :id
+             GROUP BY co.id'
+        );
+        $statement->execute(['id' => $id]);
+        $order = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $order ?: null;
+    }
+
+    public static function creer(PDO $database, array $data): int
+    {
+        $dateCommande = isset($data['date_commande']) && $data['date_commande'] !== null && $data['date_commande'] !== ''
+            ? self::normaliserDate($data['date_commande'])
+            : null;
+        if ($dateCommande === null) {
+            $dateCommande = DateMetier::nowForDatabase();
+        }
+
+        $dateLimitePaiement = null;
+        if (
+            isset($data['date_limite_paiement'])
+            && $data['date_limite_paiement'] !== null
+            && $data['date_limite_paiement'] !== ''
+        ) {
+            $dateLimitePaiement = self::normaliserDate($data['date_limite_paiement']);
+        }
+
+        $statut = isset($data['statut']) && $data['statut'] !== null && $data['statut'] !== ''
+            ? (string) $data['statut']
+            : 'en_attente';
+        $idempotencyToken = isset($data['idempotency_token']) && is_string($data['idempotency_token'])
+            ? $data['idempotency_token']
+            : null;
+
+        $statement = $database->prepare(
+            'INSERT INTO commandes
+                (client_id, date_commande, date_limite_paiement, statut, idempotency_token)
+             VALUES
+                (:client_id, :date_commande, :date_limite_paiement, :statut, :idempotency_token)'
+        );
+        $statement->execute([
+            'client_id' => (int) $data['client_id'],
+            'date_commande' => $dateCommande,
+            'date_limite_paiement' => $dateLimitePaiement,
+            'statut' => $statut,
+            'idempotency_token' => $idempotencyToken,
+        ]);
+
+        return (int) $database->lastInsertId();
+    }
+
+    public static function modifier(PDO $database, int $id, array $data): bool
+    {
+        $set = [];
+        $params = [];
+
+        if (array_key_exists('client_id', $data)) {
+            $set[] = 'client_id = :client_id';
+            $params['client_id'] = (int) $data['client_id'];
+        }
+        if (array_key_exists('date_commande', $data)) {
+            $dateCommande = self::normaliserDate($data['date_commande']);
+            if ($dateCommande !== null) {
+                $set[] = 'date_commande = :date_commande';
+                $params['date_commande'] = $dateCommande;
+            }
+        }
+        if (array_key_exists('date_limite_paiement', $data)) {
+            if ($data['date_limite_paiement'] === null || $data['date_limite_paiement'] === '') {
+                $set[] = 'date_limite_paiement = NULL';
+            } else {
+                $dateLimite = self::normaliserDate($data['date_limite_paiement']);
+                if ($dateLimite !== null) {
+                    $set[] = 'date_limite_paiement = :date_limite_paiement';
+                    $params['date_limite_paiement'] = $dateLimite;
+                }
+            }
+        }
+        if (array_key_exists('statut', $data)) {
+            $set[] = 'statut = :statut';
+            $params['statut'] = (string) $data['statut'];
+        }
+
+        if (!$set) {
+            return false;
+        }
+
+        $params['id'] = $id;
+        $statement = $database->prepare(
+            'UPDATE commandes SET ' . implode(', ', $set) . ' WHERE id = :id'
+        );
+        $statement->execute($params);
+
+        return $statement->rowCount() > 0;
+    }
+
+    public static function supprimer(PDO $database, int $id): bool
+    {
+        $statement = $database->prepare('DELETE FROM commandes WHERE id = :id');
+        $statement->execute(['id' => $id]);
+
+        return $statement->rowCount() > 0;
+    }
+
+    private static function normaliserDate($value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) === 1) {
+            $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            if ($date !== false && $date->format('Y-m-d') === $value) {
+                return $value . ' 00:00:00';
+            }
+
+            return null;
+        }
+
+        if (preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/', $value) === 1) {
+            $value = str_replace('T', ' ', $value);
+        }
+
+        $date = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value);
+        $errors = DateTimeImmutable::getLastErrors();
+        if (
+            $date !== false
+            && ($errors === false || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))
+            && $date->format('Y-m-d H:i:s') === $value
+        ) {
+            return $value;
+        }
+
+        return null;
+    }
 }
