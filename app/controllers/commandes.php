@@ -349,6 +349,22 @@ Flight::route('POST /commandes', function () {
         );
         return;
     }
+
+    $commandeErrors = Commande::valider($values);
+    if ($commandeErrors) {
+        $champ = array_key_first($commandeErrors);
+        Flight::app()->response()->status(422);
+        renderOrderForm(
+            'Nouvelle commande',
+            $values,
+            $products,
+            $clients,
+            null,
+            $champ . ' : ' . $commandeErrors[$champ]
+        );
+        return;
+    }
+
     if ($clientId === null) {
         Flight::app()->response()->status(422);
         renderOrderForm(

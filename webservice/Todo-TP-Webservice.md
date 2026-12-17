@@ -1,28 +1,31 @@
 # Todo — Parties restantes du TP Webservices (à répartir entre 2 personnes)
 
-**Binôme :** ……………  (Membre 1 / ETU 1)  ·  ……………  (Membre 2 / ETU 2)
+**Binôme :** **Membre 1 (ETU004128)** · …………… (Membre 2 / ETU 2)
 **Branche de travail :** `etape-1-webservice` (déjà créée) · **Tag de départ :** `v0` (déjà posé)
 
-> Rappel de la règle d'or : le modèle (`CommandeModel`) est la seule couche qui parle à SQLite.
+> Rappel de la règle d'or : le modèle existant (`Commande`) est la seule couche qui parle à SQLite.
 > Les routes, contrôleurs et présentateurs d'API ne contiennent jamais de SQL.
 > Chaque partie terminée = un commit dédié avec le message indiqué dans `TP-Webservice-Versions.md`.
+> Pour le Membre 1, la structure retenue est : **même modèle que l'application web (`Commande`) + un contrôleur API dédié (`CommandeControllerV1`)**.
 
 ---
 
 ## Déjà fait (état actuel)
 
 - [x] **Partie 0** : branche `etape-1-webservice` et tag `v0` créés.
-- [x] **Partie 1** : `app/models/CommandeModel.php` créé (`lister`, `compter`, `trouver`, `creer`, `modifier`, `supprimer`).
-- [x] **Partie 2** : `api/routes.php` (routes v1 lecture) et `api/v1/CommandeControllerV1.php` créés.
-- [x] **Partie 3 (partiel)** : `api/Reponse.php` créé (`ok`, `erreur`), 404 JSON sur `GET /api/v1/commandes/@id`.
-- [x] **Partie 4 (ébauche)** : POST / PUT / DELETE présents dans `api/routes.php`.
-- [x] **Partie 7 (ébauche)** : routes `/api/v2` lecture basiques ajoutées.
+- [x] **Partie 1** : modèle partagé `app/models/Commande.php` (méthodes `lister`, `compter`, `trouver`, `creer`, `modifier`, `supprimer`, `valider`).
+- [x] **Partie 2** : `api/routes.php` (groupe `/api/v1`) et `api/v1/CommandeControllerV1.php` créés (même modèle `Commande`, contrôleur API dédié).
+- [x] **Partie 3** : `api/Reponse.php` créé (`ok`, `erreur`), 404 JSON (route/ressource) et 405 JSON pour `/api`.
+- [x] **Partie 4** : POST / PUT / DELETE v1 dans `CommandeControllerV1` (201 + `Location`, 200, 204 sans corps, 404).
+- [x] **Partie 5** : validation partagée `Commande::valider()` appelée par l'API v1 et par le formulaire web, format d'erreur v1 `{ "erreur": "champ : message" }`.
+- [x] **Partie 6** : exercice de classification rempli dans `Suivi-TP-Webservice.md` section 3.
+- [x] **Partie 7 (ébauche)** : contrôleur `/api/v2` basique ajouté (`api/v2/CommandeControllerV2.php`), à compléter par le Membre 2.
 
-### À corriger avant de continuer (convention d'équipe)
+### Corrections de structure effectuées (Membre 1)
 
-- [ ] Remplacer les closures de `api/routes.php` par des groupes `Flight::group('/api/v1', ...)` et `/api/v2` avec le format `[CommandeControllerV1::class, 'methode']` (format demandé pour tout le projet).
-- [ ] Vérifier que `GET /api/v1/commandes` répond bien 200 + JSON (corriger le 500 constaté ; le serveur doit être lancé avec `php -S localhost:8000 public/index.php`).
-- [ ] Ne pas dupliquer `CommandeControllerV1.php` et les closures : garder les contrôleurs comme seule logique d'API.
+- [x] `api/routes.php` utilise des groupes `Flight::group('/api/v1', ...)` et `/api/v2` avec le format `[CommandeControllerV1::class, 'methode']`.
+- [x] `GET /api/v1/commandes` répond 200 + JSON (cause du 500 : format de callback et `SCRIPT_NAME` du serveur PHP intégré).
+- [x] Pas de duplication : `app/models/CommandeModel.php` supprimé ; l'API et les pages web appellent le même modèle `Commande`.
 
 ---
 
@@ -30,7 +33,7 @@
 
 | Membre | Périmètre principal | Fichiers produits |
 |---|---|---|
-| **Membre 1 (ETU 1)** | Parts 3, 4, 5, 6 — API v1 : erreurs JSON, écriture, validation partagée, exercice de classification | `api/routes.php`, `api/v1/CommandeControllerV1.php`, `api/Reponse.php`, `CommandeModel::valider()` |
+| **Membre 1 (ETU004128)** | Parts 3, 4, 5, 6 — API v1 : erreurs JSON, écriture, validation partagée, exercice de classification | `api/routes.php`, `api/v1/CommandeControllerV1.php`, `api/Reponse.php`, `Commande::valider()` |
 | **Membre 2 (ETU 2)** | Parts 7, 8, 9, 10 — API v2, présentateurs, dépréciation, documentation, scripts de test | `api/v1/CommandePresenterV1.php`, `api/v2/*`, `api/DeprecationMiddleware.php`, `docs/API.md`, `tests/v1.sh`, `tests/v2.sh` |
 | **Ensemble** | Partie 6 (relecture), non-régression v1, `Suivi-TP-Webservice.md`, démonstration, tag final | `webservice/Suivi-TP-Webservice.md` |
 
@@ -39,31 +42,31 @@
 ## Membre 1 — API v1 (Parts 3, 4, 5, 6)
 
 ### Étape A — Partie 3 : Codes HTTP et erreurs JSON
-- [ ] Adapter `Flight::map('notFound', ...)` dans `public/index.php` : si l'URL commence par `/api`, répondre `Reponse::erreur('Route introuvable', 404)` en JSON ; sinon conserver la page 404 HTML.
-- [ ] Vérifier que toutes les routes v1 utilisent `Reponse::ok()` / `Reponse::erreur()` (200, 400, 404).
-- [ ] Prévoir un `405` JSON si un verbe non autorisé est appelé sur une route API (ou vérifier le comportement Flight).
-- [ ] Preuve curl : `curl -i http://localhost:8000/api/v1/commandes/99999` et `curl -i http://localhost:8000/api/v1/inconnu` → 404 + JSON.
+- [x] Adapter `Flight::map('notFound', ...)` dans `public/index.php` : si l'URL commence par `/api`, répondre `Reponse::erreur('Route introuvable', 404)` en JSON ; sinon conserver la page 404 HTML.
+- [x] Vérifier que toutes les routes v1 utilisent `Reponse::ok()` / `Reponse::erreur()` (200, 400, 404).
+- [x] Prévoir un `405` JSON si un verbe non autorisé est appelé sur une route API (`Flight::map('methodNotFound', ...)`).
+- [x] Preuve curl : `curl -i http://localhost:8000/api/v1/commandes/99999` et `curl -i http://localhost:8000/api/v1/inconnu` → 404 + JSON.
 - [ ] Commit : `feat(api): réponses d'erreur JSON`
 
 ### Étape B — Partie 4 : POST, PUT, DELETE v1
-- [ ] Finaliser `CommandeControllerV1::creer` : lire `Flight::request()->getBody()`, valider JSON, répondre `201` + en-tête `Location: /api/v1/commandes/{id}`.
-- [ ] Finaliser `modifier` : vérifier l'existence avant modification (404 sinon), répondre `200` ou `400`.
-- [ ] Finaliser `supprimer` : vérifier l'existence (404 sinon), répondre `204` **sans corps**.
-- [ ] Convertir les routes en `Flight::group('/api/v1', ...)` + `[CommandeControllerV1::class, '...']`.
-- [ ] Vérifier que les changements API apparaissent sur la page web `/commandes` (même modèle partagé).
-- [ ] Preuves curl POST / PUT / DELETE dans le suivi.
+- [x] Finaliser `CommandeControllerV1::creer` : lire `Flight::request()->getBody()`, valider JSON, répondre `201` + en-tête `Location: /api/v1/commandes/{id}`.
+- [x] Finaliser `modifier` : vérifier l'existence avant modification (404 sinon), répondre `200` ou `400`.
+- [x] Finaliser `supprimer` : vérifier l'existence (404 sinon), répondre `204` **sans corps**.
+- [x] Convertir les routes en `Flight::group('/api/v1', ...)` + `[CommandeControllerV1::class, '...']`.
+- [x] Vérifier que les changements API apparaissent sur la page web `/commandes` (même modèle partagé).
+- [x] Preuves curl POST / PUT / DELETE dans le suivi.
 - [ ] Commit : `feat(api): création, modification, suppression`
 
 ### Étape C — Partie 5 : Validation et format d'erreur v1
-- [ ] Ajouter `CommandeModel::valider(array $data): array` (champs requis, statut autorisé, date `AAAA-MM-JJ`, etc. adaptés au schéma de l'application).
-- [ ] Appeler `valider()` dans `POST` et `PUT` v1 ; en cas d'erreur → `400` avec `{ "erreur": "champ : message" }` (format v1 simple imposé).
-- [ ] Appeler **la même méthode** dans le formulaire web des commandes.
-- [ ] Preuve curl : `POST` avec données invalides → `400` + JSON.
+- [x] Ajouter `Commande::valider(array $data): array` (champs requis, statut autorisé, date `AAAA-MM-JJ` ou `AAAA-MM-JJ HH:MM:SS`, etc. adaptés au schéma de l'application).
+- [x] Appeler `valider()` dans `POST` et `PUT` v1 ; en cas d'erreur → `400` avec `{ "erreur": "champ : message" }` (format v1 simple imposé).
+- [x] Appeler **la même méthode** dans le formulaire web des commandes.
+- [x] Preuve curl : `POST` avec données invalides → `400` + JSON.
 - [ ] Commit : `feat(api): validation partagée`
 
 ### Étape D — Partie 6 : Exercice de classification
-- [ ] Classer les 6 changements « compatible / cassant » avec justification dans `Suivi-TP-Webservice.md` section 3 (relecture croisée avec Membre 2).
-- [ ] Répondre aux questions de réflexion de la Partie 2 dans le suivi.
+- [x] Classer les 6 changements « compatible / cassant » avec justification dans `Suivi-TP-Webservice.md` section 3 (relecture croisée avec Membre 2).
+- [x] Répondre aux questions de réflexion de la Partie 2 dans le suivi.
 
 ---
 
@@ -73,8 +76,8 @@
 - [ ] **Avant toute modification du modèle** : écrire `tests/v1.sh` (au moins 6 appels `curl` v1 : liste, un élément, 404, création, validation 400, suppression) et enregistrer les réponses de référence dans `/tmp/v1_*.json`.
 - [ ] Créer `api/v1/CommandePresenterV1.php` (retourne les champs bruts) et l'appliquer dans `CommandeControllerV1` via `array_map` **sans changer la réponse v1**.
 - [ ] Créer `api/v2/CommandePresenterV2.php` : enveloppe `data`/`meta`, `date_commande`, `montant` en objet `{valeur, devise: "MGA"}`, `id` en entier.
-- [ ] Ajouter à `CommandeModel` les paramètres facultatifs `lister(?string $statut, ?int $limite, int $decalage)` et `compter(?string $statut)` (compatibles avec les appels existants).
-- [ ] Créer `api/v2/CommandeControllerV2.php` : pagination `?page=&limite=`, filtre `?statut=`, enveloppe `{data, meta}`, 6 changements du cahier.
+- [ ] Ajouter à `Commande` les paramètres facultatifs `lister(?string $statut, ?int $limite, int $decalage)` et `compter(?string $statut)` (déjà présents de façon compatible ; vérifier/ajuster).
+- [ ] Créer/compléter `api/v2/CommandeControllerV2.php` : pagination `?page=&limite=`, filtre `?statut=`, enveloppe `{data, meta}`, 6 changements du cahier.
 - [ ] Format d'erreur v2 : `{ "erreur": { "code": "VALIDATION", "message": "...", "champs": {...} } }`.
 - [ ] Routes v2 dans `api/routes.php` via `Flight::group('/api/v2', ...)` + `[CommandeControllerV2::class, '...']`.
 - [ ] Créer `tests/v2.sh` avec les appels de vérification v2.
