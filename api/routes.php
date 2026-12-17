@@ -11,4 +11,7 @@ Flight::group('/api/v1', function () {
 Flight::group('/api/v2', function () {
     Flight::route('GET /commandes', [CommandeControllerV2::class, 'lister']);
     Flight::route('GET /commandes/@id', [CommandeControllerV2::class, 'lire']);
+    Flight::route('POST /commandes', [CommandeControllerV2::class, 'creer']);
+    Flight::route('PUT /commandes/@id', [CommandeControllerV2::class, 'modifier']);
+    Flight::route('DELETE /commandes/@id', [CommandeControllerV2::class, 'supprimer']);
 });

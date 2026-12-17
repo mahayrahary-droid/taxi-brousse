@@ -626,6 +626,13 @@ class Commande
         ?int $limite = null,
         int $decalage = 0
     ): array {
+        if ($limite !== null && $limite < 0) {
+            throw new InvalidArgumentException('La limite doit être positive ou nulle.');
+        }
+        if ($decalage < 0) {
+            throw new InvalidArgumentException('Le décalage doit être positif ou nul.');
+        }
+
         $conditions = [];
         $parameters = [];
 
@@ -653,8 +660,8 @@ class Commande
             $statement->bindValue(':' . $name, $value, PDO::PARAM_STR);
         }
         if ($limite !== null) {
-            $statement->bindValue(':limite', max(0, $limite), PDO::PARAM_INT);
-            $statement->bindValue(':decalage', max(0, $decalage), PDO::PARAM_INT);
+            $statement->bindValue(':limite', $limite, PDO::PARAM_INT);
+            $statement->bindValue(':decalage', $decalage, PDO::PARAM_INT);
         }
         $statement->execute();
 
@@ -673,6 +680,50 @@ class Commande
         }
 
         return (int) $database->query('SELECT COUNT(*) FROM commandes')->fetchColumn();
+    }
+
+    public static function montant(PDO $database, int $commandeId): int
+    {
+        $statement = $database->prepare(
+            'SELECT COALESCE(SUM(quantite * prix_unitaire), 0)
+             FROM lignes_commande
+             WHERE commande_id = :commande_id'
+        );
+        $statement->execute(['commande_id' => $commandeId]);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    public static function montants(PDO $database, array $commandeIds): array
+    {
+        $ids = [];
+        foreach ($commandeIds as $commandeId) {
+            $id = filter_var($commandeId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            if ($id !== false) {
+                $ids[(int) $id] = true;
+            }
+        }
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $ids = array_keys($ids);
+        $placeholders = implode(', ', array_fill(0, count($ids), '?'));
+        $statement = $database->prepare(
+            'SELECT commande_id, COALESCE(SUM(quantite * prix_unitaire), 0) AS montant
+             FROM lignes_commande
+             WHERE commande_id IN (' . $placeholders . ')
+             GROUP BY commande_id'
+        );
+        $statement->execute($ids);
+
+        $montants = array_fill_keys($ids, 0);
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $montants[(int) $row['commande_id']] = (int) $row['montant'];
+        }
+
+        return $montants;
     }
 
     public static function trouver(PDO $database, int $id): ?array
