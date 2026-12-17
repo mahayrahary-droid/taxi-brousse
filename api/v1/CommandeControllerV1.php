@@ -5,41 +5,21 @@ class CommandeControllerV1
     public static function lister(): void
     {
         $database = Flight::app()->get('db');
-        $model = new CommandeModel();
-        $liste = $model->lister(
-            $database,
-            $_GET['q'] ?? '',
-            $_GET['statut'] ?? '',
-            $_GET['du'] ?? '',
-            $_GET['au'] ?? '',
-            $_GET['tri'] ?? 'date_commande',
-            $_GET['ordre'] ?? 'desc',
-            max(1, (int) ($_GET['page'] ?? 1)),
-            min(100, (int) ($_GET['limite'] ?? 20)),
-            null
-        );
-        Reponse::ok([
-            'data' => $liste,
-            'meta' => [
-                'page' => max(1, (int) ($_GET['page'] ?? 1)),
-                'limite' => min(100, (int) ($_GET['limite'] ?? 20)),
-                'total' => $model->compter(
-                    $database,
-                    $_GET['statut'] ?? '',
-                    $_GET['du'] ?? '',
-                    $_GET['au'] ?? '',
-                    null
-                ),
-            ],
-        ]);
+        $liste = Commande::lister($database);
+
+        Reponse::ok($liste);
     }
 
-    public static function lire(int $id): void
+    public static function lire($id): void
     {
-        $database = Flight::app()->get('db');
-        $model = new CommandeModel();
-        $order = $model->trouver($database, $id);
+        $orderId = self::parseId($id);
+        if ($orderId === null) {
+            Reponse::erreur('Commande introuvable', 404);
+            return;
+        }
 
+        $database = Flight::app()->get('db');
+        $order = Commande::trouver($database, $orderId);
         if ($order === null) {
             Reponse::erreur('Commande introuvable', 404);
             return;
@@ -58,62 +38,112 @@ class CommandeControllerV1
             return;
         }
 
-        if (!isset($data['client_id']) || !is_numeric($data['client_id'])) {
-            Reponse::erreur('client_id est obligatoire', 400);
+        $erreurs = Commande::valider($data);
+        if ($erreurs) {
+            self::erreurValidation($erreurs);
             return;
         }
 
-        $clientId = (int) $data['client_id'];
-        $dateCommande = $data['date_commande'] ?? DateMetier::now();
-        $dateLimitePaiement = $data['date_limite_paiement'] ?? '';
-        $statut = $data['statut'] ?? 'en_attente';
+        if (Client::findById($database, (int) $data['client_id']) === null) {
+            Reponse::erreur('client_id : client introuvable', 400);
+            return;
+        }
 
-        $orderId = CommandeModel::creer(
-            $database,
-            $clientId,
-            $dateCommande,
-            $dateLimitePaiement,
-            $statut
-        );
+        try {
+            $orderId = Commande::creer($database, $data);
+        } catch (Throwable $exception) {
+            Reponse::erreur('Création impossible : ' . $exception->getMessage(), 400);
+            return;
+        }
 
         Flight::response()->header('Location', "/api/v1/commandes/$orderId");
         Reponse::ok(['id' => $orderId], 201);
     }
 
-    public static function modifier(int $id): void
+    public static function modifier($id): void
     {
-        $database = Flight::app()->get('db');
-        $model = new CommandeModel();
-        $order = $model->trouver($database, $id);
+        $orderId = self::parseId($id);
+        if ($orderId === null) {
+            Reponse::erreur('Commande introuvable', 404);
+            return;
+        }
 
+        $database = Flight::app()->get('db');
+        $order = Commande::trouver($database, $orderId);
         if ($order === null) {
             Reponse::erreur('Commande introuvable', 404);
             return;
         }
 
         $data = json_decode(Flight::request()->getBody(), true);
-
         if (!is_array($data)) {
             Reponse::erreur('Corps JSON invalide', 400);
             return;
         }
 
-        if ($model->modifier($database, $id, $data)) {
-            Reponse::ok(['id' => $id, 'statut' => $order['statut']]);
-        } else {
-            Reponse::erreur('Aucune modification effectuée', 400);
+        $erreurs = Commande::valider($data, true);
+        if ($erreurs) {
+            self::erreurValidation($erreurs);
+            return;
         }
+
+        if (
+            array_key_exists('client_id', $data)
+            && Client::findById($database, (int) $data['client_id']) === null
+        ) {
+            Reponse::erreur('client_id : client introuvable', 400);
+            return;
+        }
+
+        if (!Commande::modifier($database, $orderId, $data)) {
+            Reponse::erreur('Aucune modification effectuée', 400);
+            return;
+        }
+
+        Reponse::ok(Commande::trouver($database, $orderId));
     }
 
-    public static function supprimer(int $id): void
+    public static function supprimer($id): void
     {
-        $database = Flight::app()->get('db');
-        $model = new CommandeModel();
-
-        if ($model->supprimer($database, $id)) {
-            Flight::response()->status(204);
-        } else {
+        $orderId = self::parseId($id);
+        if ($orderId === null) {
             Reponse::erreur('Commande introuvable', 404);
+            return;
         }
+
+        $database = Flight::app()->get('db');
+        if (Commande::trouver($database, $orderId) === null) {
+            Reponse::erreur('Commande introuvable', 404);
+            return;
+        }
+
+        try {
+            if (!Commande::supprimer($database, $orderId)) {
+                Reponse::erreur('Commande introuvable', 404);
+                return;
+            }
+        } catch (Throwable $exception) {
+            Reponse::erreur('Suppression impossible : ' . $exception->getMessage(), 409);
+            return;
+        }
+
+        Flight::response()->status(204);
+    }
+
+    private static function parseId($id): ?int
+    {
+        if (!is_string($id) && !is_int($id)) {
+            return null;
+        }
+
+        $orderId = filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        return $orderId === false ? null : (int) $orderId;
+    }
+
+    private static function erreurValidation(array $erreurs): void
+    {
+        $champ = array_key_first($erreurs);
+        Reponse::erreur($champ . ' : ' . $erreurs[$champ], 400);
     }
 }
