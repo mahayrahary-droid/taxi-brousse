@@ -44,7 +44,8 @@ INSERT INTO lignes_commande (commande_id, produit_id, quantite, prix_unitaire) V
 SQL
 
 PORT="$(php -r '$s = stream_socket_server("tcp://127.0.0.1:0", $errno, $errstr); if (!$s) { fwrite(STDERR, $errstr); exit(1); } $name = stream_socket_get_name($s, false); echo substr($name, strrpos($name, ":") + 1); fclose($s);')"
-BASE_URL="http://127.0.0.1:${PORT}/api/v2"
+ROOT_URL="http://127.0.0.1:${PORT}"
+BASE_URL="${ROOT_URL}/api/v2"
 
 php -S "127.0.0.1:${PORT}" -t "$WORK_DIR/public" "$WORK_DIR/public/index.php" \
     >"$WORK_DIR/server.log" 2>&1 &
@@ -69,6 +70,8 @@ call() {
     local path="$3"
     local payload="${4:-}"
     local expected_code="$5"
+    local base_url="${6:-$BASE_URL}"
+    local accept_header="${7:-}"
     local body="$WORK_DIR/${name}.json"
     local headers="$WORK_DIR/${name}.headers"
     local curl_args=(
@@ -82,14 +85,49 @@ call() {
     if [ -n "$payload" ]; then
         curl_args+=(-H "Content-Type: application/json" --data "$payload")
     fi
+    if [ -n "$accept_header" ]; then
+        curl_args+=(-H "Accept: ${accept_header}")
+    fi
 
     local code
-    code="$(curl "${curl_args[@]}" "${BASE_URL}${path}")"
+    code="$(curl "${curl_args[@]}" "${base_url}${path}")"
     if [ "$code" != "$expected_code" ]; then
         fail "${name}: HTTP ${code}, attendu ${expected_code} (corps : $(cat "$body"))"
     fi
     LAST_HEADERS="$(cat "$headers")"
     echo "OK ${name}: HTTP ${code}"
+}
+
+call_root() {
+    local name="$1"
+    local method="$2"
+    local path="$3"
+    local payload="${4:-}"
+    local expected_code="$5"
+    local accept_header="${6:-}"
+    call "$name" "$method" "$path" "$payload" "$expected_code" "$ROOT_URL" "$accept_header"
+}
+
+assert_header_contains() {
+    local file="$1"
+    local needle="$2"
+    local label="$3"
+    if ! grep -qiF -- "$needle" "$WORK_DIR/${file}.headers"; then
+        echo "En-têtes reçus pour ${file} :" >&2
+        cat "$WORK_DIR/${file}.headers" >&2
+        fail "${label}: en-tête « ${needle} » absent"
+    fi
+}
+
+assert_header_absent() {
+    local file="$1"
+    local name="$2"
+    local label="$3"
+    if grep -qiE "^${name}:" "$WORK_DIR/${file}.headers"; then
+        echo "En-têtes reçus pour ${file} :" >&2
+        cat "$WORK_DIR/${file}.headers" >&2
+        fail "${label}: en-tête ${name} ne doit pas être présent"
+    fi
 }
 
 assert_json() {
@@ -102,10 +140,14 @@ assert_json() {
     fi
 }
 
-# Liste + structure data/meta.
+# Liste + structure data/meta + en-têtes v2 sans dépréciation.
 call "liste" "GET" "/commandes" "" "200"
 assert_json "liste" 'has("data") and has("meta") and (.data | type) == "array" and (.data | length) == 3 and .meta == {"page":1,"limite":10,"total":3}' "liste enveloppée"
 assert_json "liste" '.data[0] | (.id | type) == "number" and .id == 1 and .client_id == 1 and .montant == {"valeur":25000,"devise":"MGA"} and .statut == "en_attente" and .date_commande == "2026-01-15 10:00:00" and (has("date_cmd") | not)' "premier élément et transformations"
+assert_header_contains "liste" "X-API-Version: 2" "X-API-Version v2"
+assert_header_absent "liste" "Deprecation" "absence Deprecation sur v2"
+assert_header_absent "liste" "Sunset" "absence Sunset sur v2"
+assert_header_absent "liste" "Link" "absence Link sur v2"
 if ! grep -Eq '"id":1[,}]' "$WORK_DIR/liste.json"; then
     fail "l'identifiant v2 doit être un entier JSON"
 fi
@@ -174,5 +216,39 @@ assert_json "route_inconnue" '.erreur.code == "INTROUVABLE" and .erreur.message 
 # Méthode non autorisée.
 call "methode_non_autorisee" "PATCH" "/commandes" '{}' "405"
 assert_json "methode_non_autorisee" '.erreur.code == "METHODE_NON_AUTORISEE" and (.erreur.message | type) == "string"' "405 v2"
+
+# Route GET /api : versions disponibles et états.
+call_root "api_versions" "GET" "/api" "" "200"
+assert_json "api_versions" '
+    (.versions | type) == "array"
+    and (.versions | map(select(.version == "v1" and .url == "/api/v1" and .etat == "dépréciée")) | length) == 1
+    and (.versions | map(select(.version == "v2" and .url == "/api/v2" and .etat == "stable")) | length) == 1
+' "liste des versions"
+assert_header_contains "api_versions" "X-API-Version: 2" "X-API-Version sur /api"
+
+# Version inexistante : 404 JSON.
+call_root "version_inexistante" "GET" "/api/v9/commandes" "" "404"
+assert_json "version_inexistante" '.erreur == "Route introuvable"' "404 version inexistante"
+
+# Négociation par Accept : v2 explicite.
+call_root "accept_v2" "GET" "/api/commandes" "" "200" "application/vnd.taxi-brousse.v2+json"
+assert_json "accept_v2" 'has("data") and has("meta") and (.data | length) == 3 and .data[0].montant == {"valeur":25000,"devise":"MGA"}' "négociation Accept v2"
+assert_header_contains "accept_v2" "X-API-Version: 2" "X-API-Version négociation v2"
+assert_header_contains "accept_v2" "Vary: Accept" "Vary Accept"
+assert_header_absent "accept_v2" "Deprecation" "absence Deprecation négociation v2"
+
+# Négociation par Accept : v1 explicite, avec en-têtes de dépréciation.
+call_root "accept_v1" "GET" "/api/commandes" "" "200" "application/vnd.taxi-brousse.v1+json"
+assert_json "accept_v1" 'type == "array" and length == 3 and .[0].id == 1 and .[0].montant == null' "négociation Accept v1"
+assert_header_contains "accept_v1" "Deprecation: true" "Deprecation négociation v1"
+assert_header_contains "accept_v1" "Sunset: Wed, 30 Jun 2027 23:59:59 GMT" "Sunset négociation v1"
+assert_header_contains "accept_v1" 'Link: </api/v2>; rel="successor-version"' "Link négociation v1"
+assert_header_contains "accept_v1" "Vary: Accept" "Vary Accept v1"
+
+# Négociation par Accept : qualité et version inconnue.
+call_root "accept_priorite" "GET" "/api/commandes" "" "200" "application/vnd.taxi-brousse.v1+json;q=0.5, application/vnd.taxi-brousse.v2+json;q=1"
+assert_json "accept_priorite" 'has("data") and has("meta")' "négociation Accept priorité q"
+call_root "accept_inconnu" "GET" "/api/commandes" "" "406" "application/vnd.taxi-brousse.v9+json"
+assert_json "accept_inconnu" '.erreur.code == "NEGOCIATION_IMPOSSIBLE" and (.erreur.message | type) == "string"' "négociation Accept version inconnue"
 
 echo "Tests v2 réussis."

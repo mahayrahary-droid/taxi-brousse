@@ -43,11 +43,18 @@ require dirname(__DIR__) . '/app/controllers/commandes.php';
 require dirname(__DIR__) . '/app/controllers/paiements.php';
 require dirname(__DIR__) . '/app/controllers/emails.php';
 require dirname(__DIR__) . '/api/Reponse.php';
+require dirname(__DIR__) . '/api/DeprecationMiddleware.php';
+require dirname(__DIR__) . '/api/ApiVersionDispatcher.php';
+require dirname(__DIR__) . '/api/ApiController.php';
 require dirname(__DIR__) . '/api/v1/CommandePresenterV1.php';
 require dirname(__DIR__) . '/api/v1/CommandeControllerV1.php';
 require dirname(__DIR__) . '/api/v2/CommandePresenterV2.php';
 require dirname(__DIR__) . '/api/v2/CommandeControllerV2.php';
 require dirname(__DIR__) . '/api/routes.php';
+
+Flight::before('start', function (): void {
+    Flight::response()->header('X-API-Version', '2');
+});
 
 Flight::map('notFound', function () {
     $url = (string) Flight::request()->url;

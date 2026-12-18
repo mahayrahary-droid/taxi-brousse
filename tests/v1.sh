@@ -34,7 +34,8 @@ INSERT INTO commandes (id, client_id, date_commande, date_limite_paiement, statu
 SQL
 
 PORT="$(php -r '$s = stream_socket_server("tcp://127.0.0.1:0", $errno, $errstr); if (!$s) { fwrite(STDERR, $errstr); exit(1); } $name = stream_socket_get_name($s, false); echo substr($name, strrpos($name, ":") + 1); fclose($s);')"
-BASE_URL="http://127.0.0.1:${PORT}/api/v1"
+ROOT_URL="http://127.0.0.1:${PORT}"
+BASE_URL="${ROOT_URL}/api/v1"
 
 php -S "127.0.0.1:${PORT}" -t "$WORK_DIR/public" "$WORK_DIR/public/index.php" \
     >"$WORK_DIR/server.log" 2>&1 &
@@ -61,6 +62,7 @@ request() {
     local path="$3"
     local payload="${4:-}"
     local expected_code="$5"
+    local base_url="${6:-$BASE_URL}"
     local target="${STAGE_PREFIX}_${name}.json"
     local curl_args=(
         -sS
@@ -75,7 +77,7 @@ request() {
     fi
 
     local code
-    code="$(curl "${curl_args[@]}" "${BASE_URL}${path}")"
+    code="$(curl "${curl_args[@]}" "${base_url}${path}")"
     cp "$REQUEST_BODY" "$target"
 
     if [ "$code" != "$expected_code" ]; then
@@ -88,9 +90,28 @@ request() {
     echo "OK ${name}: HTTP ${code}"
 }
 
-# 1. Liste des commandes.
+assert_header() {
+    local name="$1"
+    local needle="$2"
+    local label="$3"
+    if ! printf '%s\n' "$LAST_HEADERS" | grep -qiF -- "$needle"; then
+        echo "ÉCHEC ${label}: en-tête « ${needle} » absent" >&2
+        printf '%s\n' "$LAST_HEADERS" >&2
+        exit 1
+    fi
+}
+
+# En-têtes de dépréciation et de version sur la v1.
 request "liste" "GET" "/commandes" "" "200"
+assert_header "liste" "Deprecation: true" "Deprecation v1"
+assert_header "liste" "Sunset: Wed, 30 Jun 2027 23:59:59 GMT" "Sunset v1"
+assert_header "liste" 'Link: </api/v2>; rel="successor-version"' "Link v1"
+assert_header "liste" "X-API-Version: 2" "X-API-Version v1"
 jq -e 'type == "array" and length == 2 and .[0].id == 1 and .[1].id == 2' "${STAGE_PREFIX}_liste.json" >/dev/null
+
+# Version inexistante : 404 JSON.
+request "version_inexistante" "GET" "/api/v9/commandes" "" "404" "$ROOT_URL"
+jq -e '.erreur == "Route introuvable"' "${STAGE_PREFIX}_version_inexistante.json" >/dev/null
 
 # 2. Consultation d'une commande existante.
 request "une" "GET" "/commandes/1" "" "200"
@@ -138,6 +159,48 @@ NAMES=(
     "suppression"
     "suppression_verification"
 )
+
+# Contrat strict des champs et types v1 : échoue si un champ change.
+V1_KEYS='["client_email","client_id","client_nom","date_commande","date_limite_paiement","date_paiement","id","paiement_id","statut"]'
+jq -e --argjson keys "$V1_KEYS" '
+    type == "array" and length == 2
+    and all(.[];
+        (keys == $keys)
+        and (.id | type) == "number" and .id == (.id | floor)
+        and (.client_id | type) == "number"
+        and (.date_commande | type) == "string"
+        and (.date_limite_paiement == null or (.date_limite_paiement | type) == "string")
+        and (.statut | type) == "string"
+        and (.client_nom | type) == "string"
+        and (.client_email == null or (.client_email | type) == "string")
+        and (.paiement_id == null or (.paiement_id | type) == "number")
+        and (.date_paiement == null or (.date_paiement | type) == "string")
+    )
+' "${STAGE_PREFIX}_liste.json" >/dev/null || {
+    echo "ÉCHEC contrat v1: champs ou types modifiés dans la liste" >&2
+    exit 1
+}
+jq -e --argjson keys "$V1_KEYS" '
+    (keys == $keys)
+    and .id == 1 and (.id | type) == "number"
+    and .client_id == 1 and (.client_id | type) == "number"
+    and .statut == "en_attente" and (.date_commande | type) == "string"
+' "${STAGE_PREFIX}_une.json" >/dev/null || {
+    echo "ÉCHEC contrat v1: champs ou types modifiés dans un élément" >&2
+    exit 1
+}
+jq -e 'keys == ["id"] and (.id | type) == "number" and .id == (.id | floor)' \
+    "${STAGE_PREFIX}_creation.json" >/dev/null || {
+    echo "ÉCHEC contrat v1: réponse de création modifiée" >&2
+    exit 1
+}
+jq -e 'keys == ["erreur"] and (.erreur | type) == "string"' \
+    "${STAGE_PREFIX}_404.json" "${STAGE_PREFIX}_validation.json" \
+    "${STAGE_PREFIX}_suppression_verification.json" >/dev/null || {
+    echo "ÉCHEC contrat v1: format d'erreur modifié" >&2
+    exit 1
+}
+echo "Contrat de champs et types v1 vérifié."
 
 if [ -f "${OUTPUT_PREFIX}_liste.json" ]; then
     for name in "${NAMES[@]}"; do

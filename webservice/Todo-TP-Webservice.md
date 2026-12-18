@@ -73,45 +73,45 @@
 ## Membre 2 — API v2, dépréciation, documentation (Parts 7, 8, 9, 10)
 
 ### Étape E — Partie 7 : Version 2
-- [ ] **Avant toute modification du modèle** : écrire `tests/v1.sh` (au moins 6 appels `curl` v1 : liste, un élément, 404, création, validation 400, suppression) et enregistrer les réponses de référence dans `/tmp/v1_*.json`.
-- [ ] Créer `api/v1/CommandePresenterV1.php` (retourne les champs bruts) et l'appliquer dans `CommandeControllerV1` via `array_map` **sans changer la réponse v1**.
-- [ ] Créer `api/v2/CommandePresenterV2.php` : enveloppe `data`/`meta`, `date_commande`, `montant` en objet `{valeur, devise: "MGA"}`, `id` en entier.
-- [ ] Ajouter à `Commande` les paramètres facultatifs `lister(?string $statut, ?int $limite, int $decalage)` et `compter(?string $statut)` (déjà présents de façon compatible ; vérifier/ajuster).
-- [ ] Créer/compléter `api/v2/CommandeControllerV2.php` : pagination `?page=&limite=`, filtre `?statut=`, enveloppe `{data, meta}`, 6 changements du cahier.
-- [ ] Format d'erreur v2 : `{ "erreur": { "code": "VALIDATION", "message": "...", "champs": {...} } }`.
-- [ ] Routes v2 dans `api/routes.php` via `Flight::group('/api/v2', ...)` + `[CommandeControllerV2::class, '...']`.
-- [ ] Créer `tests/v2.sh` avec les appels de vérification v2.
-- [ ] Relancer `tests/v1.sh` et comparer avec `diff` : **la v1 ne doit pas changer d'un octet** (hors en-têtes de dépréciation).
-- [ ] Commit : `feat(api): version 2`
+- [x] **Avant toute modification du modèle** : écrire `tests/v1.sh` (au moins 6 appels `curl` v1 : liste, un élément, 404, création, validation 400, suppression) et enregistrer les réponses de référence dans `/tmp/v1_*.json`.
+- [x] Créer `api/v1/CommandePresenterV1.php` (retourne les champs bruts) et l'appliquer dans `CommandeControllerV1` via `array_map` **sans changer la réponse v1**.
+- [x] Créer `api/v2/CommandePresenterV2.php` : enveloppe `data`/`meta`, `date_commande`, `montant` en objet `{valeur, devise: "MGA"}`, `id` en entier.
+- [x] Ajouter à `Commande` les paramètres facultatifs `lister(?string $statut, ?int $limite, int $decalage)` et `compter(?string $statut)` (déjà présents de façon compatible ; vérifier/ajuster).
+- [x] Créer/compléter `api/v2/CommandeControllerV2.php` : pagination `?page=&limite=`, filtre `?statut=`, enveloppe `{data, meta}`, 6 changements du cahier.
+- [x] Format d'erreur v2 : `{ "erreur": { "code": "VALIDATION", "message": "...", "champs": {...} } }`.
+- [x] Routes v2 dans `api/routes.php` via `Flight::group('/api/v2', ...)` + `[CommandeControllerV2::class, '...']`.
+- [x] Créer `tests/v2.sh` avec les appels de vérification v2.
+- [x] Relancer `tests/v1.sh` et comparer avec `diff` : **la v1 ne doit pas changer d'un octet** (hors en-têtes de dépréciation).
+- [x] Commit : `feat(api): version 2`
 
 ### Étape F — Partie 8 : Dépréciation de la v1
-- [ ] Créer `api/DeprecationMiddleware.php` avec les en-têtes `Deprecation: true`, `Sunset: Wed, 30 Jun 2027 23:59:59 GMT`, `Link: </api/v2>; rel="successor-version"`.
-- [ ] Appliquer le middleware uniquement au groupe `/api/v1` (3e argument de `Flight::group`).
-- [ ] Vérifier que les en-têtes n'apparaissent pas sur `/api/v2`.
-- [ ] Preuve curl des en-têtes dans le suivi.
+- [x] Créer `api/DeprecationMiddleware.php` avec les en-têtes `Deprecation: true`, `Sunset: Wed, 30 Jun 2027 23:59:59 GMT`, `Link: </api/v2>; rel="successor-version"`.
+- [x] Appliquer le middleware uniquement au groupe `/api/v1` (3e argument de `Flight::group`).
+- [x] Vérifier que les en-têtes n'apparaissent pas sur `/api/v2`.
+- [x] Preuve curl des en-têtes dans le suivi.
 - [ ] Commit : `feat(api): dépréciation de la v1`
 
 ### Étape G — Partie 9 : Documentation
-- [ ] Rédiger `docs/API.md` : liste des routes v1/v2 (verbe, URL, description, codes), exemple `curl` + réponse par route, tableau des différences v1/v2, calendrier de dépréciation/retrait, conseil de migration (5 lignes max).
+- [x] Rédiger `docs/API.md` : liste des routes v1/v2 (verbe, URL, description, codes), exemple `curl` + réponse par route, tableau des différences v1/v2, calendrier de dépréciation/retrait, conseil de migration (5 lignes max).
 
 ### Étape H — Partie 10 (facultatif, si le temps le permet)
-- [ ] `GET /api` listant les versions et leur état (`stable`, `dépréciée`).
-- [ ] En-tête `X-API-Version: 2` sur toutes les réponses.
-- [ ] Négociation par `Accept`.
-- [ ] Tests automatisés d'échec si un champ v1 change.
-- [ ] `openapi.yaml` minimal.
+- [x] `GET /api` listant les versions et leur état (`stable`, `dépréciée`).
+- [x] En-tête `X-API-Version: 2` sur toutes les réponses.
+- [x] Négociation par `Accept`.
+- [x] Tests automatisés d'échec si un champ v1 change (comparaison `diff` + contrat `jq` dans `tests/v1.sh`).
+- [x] `openapi.yaml` minimal.
 
 ---
 
 ## Ensemble — Validation, suivi et livrables
 
 - [ ] Tester les parcours complets : v1 (Membre 2 teste le travail du Membre 1) et v2 (Membre 1 teste le travail du Membre 2).
-- [ ] Rejouer `tests/v1.sh` après la v2 et remplir le tableau « Test de non-régression » du suivi.
-- [ ] Remplir `webservice/Suivi-TP-Webservice.md` : avancement (statuts + commit), preuves `curl`, questions de réflexion, difficultés, usage de l'IA, répartition, bilan.
-- [ ] Vérifier le critère « Aucun SQL dans les routes ni contrôleurs d'API ».
-- [ ] Vérifier les codes HTTP : 200, 201, 204, 400, 404.
+- [x] Rejouer `tests/v1.sh` après la v2 et remplir le tableau « Test de non-régression » du suivi.
+- [x] Remplir `webservice/Suivi-TP-Webservice.md` : avancement (statuts + commit), preuves `curl`, questions de réflexion, difficultés, usage de l'IA, répartition, bilan.
+- [x] Vérifier le critère « Aucun SQL dans les routes ni contrôleurs d'API ».
+- [x] Vérifier les codes HTTP : 200, 201, 204, 400, 404.
 - [ ] Poser le tag final `v1.0-api` sur la branche `etape-1-webservice`.
-- [ ] Préparer la démonstration : `GET /api/v1/commandes`, 404 JSON, POST/PUT/DELETE, `GET /api/v2/commandes?page=1&limite=5&statut=payee`, en-têtes de dépréciation.
+- [x] Préparer la démonstration : `GET /api/v1/commandes`, 404 JSON, POST/PUT/DELETE, `GET /api/v2/commandes?page=1&limite=5&statut=payee` (adapté à `statut=confirmee` selon le schéma réel), en-têtes de dépréciation (scénario détaillé dans le suivi, section 10).
 
 ---
 
