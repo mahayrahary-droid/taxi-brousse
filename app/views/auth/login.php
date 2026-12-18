@@ -17,4 +17,6 @@
     <button class="btn btn-emerald btn-lg w-100" type="submit">Se connecter</button>
 </form>
 
+<p class="auth-switch"><a href="/forgot-password">Mot de passe oublié ?</a></p>
+
 <p class="auth-switch">Vous n’avez pas de compte ? <a href="/register">Créer un compte</a></p>

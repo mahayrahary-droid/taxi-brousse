@@ -15,6 +15,9 @@
             <span class="brand-name">TaxiBrousse<small>MANAGER</small></span>
         </a>
         <section class="auth-card">
+            <?php if ($successMessage !== ''): ?>
+                <div class="alert alert-success app-alert" role="status"><?= escape($successMessage) ?></div>
+            <?php endif; ?>
             <?= $content ?>
         </section>
         <a class="auth-back-link" href="/">← Retour à l’accueil</a>

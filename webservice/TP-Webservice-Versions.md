@@ -77,7 +77,7 @@ CREATE TABLE commandes (
 
 ---
 
-## Partie 0 — Préparation 
+## Partie 0 — Préparation
 
 1. Créez une branche : `git checkout -b etape-1-webservice`.
 2. Posez un tag sur l'état actuel : `git tag v0`.
@@ -91,7 +91,7 @@ CREATE TABLE commandes (
 
 ---
 
-## Partie 1 — Isoler le modèle 
+## Partie 1 — Isoler le modèle
 
 Si du SQL est écrit directement dans vos routes, il faut l'extraire. Sinon, passez à la partie 2.
 
@@ -148,7 +148,7 @@ Modifiez ensuite vos routes web pour qu'elles appellent ce modèle.
 
 ---
 
-## Partie 2 — Première route API v1 : lecture 
+## Partie 2 — Première route API v1 : lecture
 
 ### Travail à faire
 
@@ -200,7 +200,7 @@ Contrôlez : statut `200`, en-tête `Content-Type: application/json`, corps JSON
 
 ---
 
-## Partie 3 — Codes HTTP et ressource introuvable 
+## Partie 3 — Codes HTTP et ressource introuvable
 
 Un webservice communique d'abord par ses **codes de statut**.
 
@@ -258,7 +258,7 @@ curl -i http://localhost:8000/api/v1/inconnu             # 404 + JSON
 
 ---
 
-## Partie 4 — Écriture : POST, PUT, DELETE 
+## Partie 4 — Écriture : POST, PUT, DELETE
 
 ### Travail à faire
 
@@ -315,7 +315,7 @@ Après chaque appel, rechargez la page web `/commandes` : les changements doiven
 
 ---
 
-## Partie 5 — Validation et format d'erreur v1 
+## Partie 5 — Validation et format d'erreur v1
 
 ### Travail à faire
 
@@ -388,7 +388,7 @@ Pour chacun, indiquez « compatible » ou « cassant » dans le fichier de suivi
 
 ---
 
-## Partie 7 — Créer la version 2 
+## Partie 7 — Créer la version 2
 
 ### Cahier des changements de la v2 (imposé)
 
@@ -502,7 +502,7 @@ curl -s  http://localhost:8000/api/v1/commandes      # inchangé
 
 ---
 
-## Partie 8 — Annoncer le retrait de la v1 
+## Partie 8 — Annoncer le retrait de la v1
 
 Supprimer la v1 du jour au lendemain casserait les clients. La pratique courante consiste à **annoncer** le retrait par des en-têtes HTTP.
 
@@ -552,7 +552,7 @@ Les en-têtes `Deprecation`, `Sunset` et `Link` doivent apparaître. Relancez en
 
 ---
 
-## Partie 9 — Documenter l'API 
+## Partie 9 — Documenter l'API
 
 Rédigez `docs/API.md` avec :
 

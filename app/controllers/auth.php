@@ -62,11 +62,11 @@ Flight::route('POST /register', function () {
 
                 return $userId;
             });
-            Utilisateur::resendVerificationLink($database, trim($email));
+            Email::notifyAccount($database, $userId, 'compte_creation');
             $_SESSION['user_id'] = $userId;
             session_regenerate_id(true);
-            $_SESSION['flash_message'] = 'Un lien de validation a été envoyé à votre adresse e-mail. Veuillez vérifier votre boîte de réception.';
-            Flight::redirect('/');
+            $_SESSION['flash_message'] = 'Votre compte a été créé.';
+            Flight::redirect('/dashboard');
             return;
         }
     }
@@ -101,17 +101,6 @@ Flight::route('POST /login', function () {
     $database = Flight::app()->get('db');
     $user = Utilisateur::findByEmail($database, $email);
 
-    if ($user && !Utilisateur::isEmailVerified($database, (int) $user['id'])) {
-        AuditLog::record(
-            $database,
-            null,
-            'auth.login_unverified',
-            'utilisateur',
-            (int) $user['id'],
-            ['email' => $email]
-        );
-    }
-
     if (!$user || !password_verify($password, $user['mot_de_passe'])) {
         AuditLog::record(
             $database,
@@ -131,188 +120,6 @@ Flight::route('POST /login', function () {
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['flash_message'] = 'Connexion réussie.';
     Flight::redirect($user['role'] === 'utilisateur' ? '/' : '/dashboard');
-});
-
-Flight::route('GET /verifier-email/@token', function ($token) {
-    $database = Flight::app()->get('db');
-    $tokenData = Utilisateur::findByVerificationToken($database, $token);
-
-    if (!$tokenData) {
-        Flight::app()->response()->status(410);
-        renderPage('auth/verification.php', 'Validation e-mail', 'auth', [
-            'token' => $token,
-            'valid' => false,
-            'error' => 'Ce lien de validation est invalide ou a expiré.',
-        ]);
-        return;
-    }
-
-    if ($tokenData['email_verified_at'] !== null) {
-        Flight::app()->response()->status(200);
-        renderPage('auth/verification.php', 'Validation e-mail', 'auth', [
-            'token' => $token,
-            'valid' => true,
-            'alreadyVerified' => true,
-        ]);
-        return;
-    }
-
-    if (!Utilisateur::markEmailAsVerified($database, (int) $tokenData['id'])) {
-        Flight::app()->response()->status(500);
-        renderPage('auth/verification.php', 'Validation e-mail', 'auth', [
-            'token' => $token,
-            'valid' => true,
-            'error' => 'Erreur lors de la validation de votre e-mail.',
-        ]);
-        return;
-    }
-
-    if (!Utilisateur::consumeVerificationToken($database, (int) $tokenData['id'])) {
-        // Non-critical: token already consumed, but email was marked verified
-    }
-
-    renderPage('auth/verification.php', 'Validation e-mail', 'auth', [
-        'token' => $token,
-        'valid' => true,
-        'success' => true,
-    ]);
-});
-
-Flight::route('POST /verifier-email', function () {
-    $email = $_POST['email'] ?? '';
-    if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
-        Flight::app()->response()->status(422);
-        renderPage('auth/verification.php', 'Validation e-mail', 'auth', [
-            'error' => 'Veuillez saisir une adresse e-mail valide.',
-        ]);
-        return;
-    }
-
-    $database = Flight::app()->get('db');
-    $sent = Utilisateur::resendVerificationLink($database, trim($email));
-
-    if ($sent === false) {
-        Flight::app()->response()->status(404);
-        renderPage('auth/verification.php', 'Validation e-mail', 'auth', [
-            'error' => 'Aucun compte trouvé avec cette adresse e-mail.',
-        ]);
-        return;
-    }
-
-    $_SESSION['flash_message'] = 'Un nouveau lien de validation a été envoyé à votre adresse e-mail.';
-    Flight::redirect('/mot-de-passe-oublie');
-});
-
-Flight::route('GET /mot-de-passe-oublie', function () {
-    if (currentUser()) {
-        Flight::redirect('/dashboard');
-        return;
-    }
-
-    renderPage('auth/forgot_password.php', 'Mot de passe oublié', 'auth');
-});
-
-Flight::route('POST /mot-de-passe-oublie', function () {
-    if (!validCsrfToken()) {
-        Flight::app()->response()->status(400);
-        renderPage('auth/forgot_password.php', 'Mot de passe oublié', 'auth', [
-            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
-        ]);
-        return;
-    }
-
-    $email = $_POST['email'] ?? '';
-    if (!is_string($email) || !filter_var(trim($email), FILTER_VALIDATE_EMAIL)) {
-        Flight::app()->response()->status(422);
-        renderPage('auth/forgot_password.php', 'Mot de passe oublié', 'auth', [
-            'error' => 'Veuillez saisir une adresse e-mail valide.',
-            'email' => is_string($email) ? trim($email) : '',
-        ]);
-        return;
-    }
-
-    $database = Flight::app()->get('db');
-    $email = trim($email);
-    $result = PasswordReset::request(
-        $database,
-        $email,
-        (string) ($_SERVER['REMOTE_ADDR'] ?? 'inconnue')
-    );
-    if ($result['token'] !== null) {
-        sendPasswordResetLink($email, passwordResetLink($result['token']));
-    }
-
-    $_SESSION['flash_message'] = PasswordReset::GENERIC_NOTICE;
-    Flight::redirect('/mot-de-passe-oublie');
-});
-
-Flight::route('GET /reinitialiser-mot-de-passe/@token', function ($token) {
-    $database = Flight::app()->get('db');
-    $token = is_string($token) ? $token : '';
-    $validation = PasswordReset::validate($database, $token);
-
-    if ($validation['status'] !== 'valid') {
-        Flight::app()->response()->status(410);
-        renderPage('auth/reset_password.php', 'Réinitialiser le mot de passe', 'auth', [
-            'token' => null,
-            'tokenValid' => false,
-            'error' => match ($validation['status']) {
-                'expired' => 'Ce lien de réinitialisation a expiré. Demandez-en un nouveau.',
-                'used' => 'Ce lien de réinitialisation a déjà été utilisé.',
-                default => 'Ce lien de réinitialisation est invalide.',
-            },
-        ]);
-        return;
-    }
-
-    renderPage('auth/reset_password.php', 'Réinitialiser le mot de passe', 'auth', [
-        'token' => $token,
-        'tokenValid' => true,
-    ]);
-});
-
-Flight::route('POST /reinitialiser-mot-de-passe', function () {
-    $database = Flight::app()->get('db');
-    $token = $_POST['token'] ?? '';
-    $token = is_string($token) ? $token : '';
-    $password = $_POST['mot_de_passe'] ?? '';
-    $confirmation = $_POST['confirmation'] ?? '';
-
-    if (!validCsrfToken()) {
-        Flight::app()->response()->status(400);
-        renderPage('auth/reset_password.php', 'Réinitialiser le mot de passe', 'auth', [
-            'token' => $token,
-            'tokenValid' => PasswordReset::validate($database, $token)['status'] === 'valid',
-            'error' => 'Le formulaire a expiré. Veuillez réessayer.',
-        ]);
-        return;
-    }
-
-    $error = null;
-    if (!is_string($password) || !is_string($confirmation)) {
-        $error = 'Veuillez vérifier les informations saisies.';
-    } elseif (strlen($password) < 8) {
-        $error = 'Le mot de passe doit contenir au moins 8 caractères.';
-    } elseif ($password !== $confirmation) {
-        $error = 'Les mots de passe ne correspondent pas.';
-    }
-
-    if ($error === null) {
-        try {
-            PasswordReset::consume($database, $token, $password);
-            $_SESSION['flash_message'] = 'Votre mot de passe a été réinitialisé. Vous pouvez vous connecter.';
-            Flight::redirect('/login');
-            return;
-        } catch (DomainException $exception) {
-            $error = $exception->getMessage();
-        }
-    }
-
-    renderPage('auth/reset_password.php', 'Réinitialiser le mot de passe', 'auth', [
-        'token' => $token,
-        'tokenValid' => PasswordReset::validate($database, $token)['status'] === 'valid',
-        'error' => $error,
-    ]);
 });
 
 Flight::route('POST /logout', function () {
@@ -437,6 +244,12 @@ Flight::route('POST /profile', function () {
                 throw $exception;
             }
 
+            if ($profileChanged) {
+                Email::notifyAccount($database, (int) $user['id'], 'compte_modification');
+            }
+            if ($passwordChanged) {
+                Email::notifyAccount($database, (int) $user['id'], 'mot_de_passe');
+            }
             if ($passwordChanged) {
                 session_regenerate_id(true);
             }
@@ -576,13 +389,13 @@ Flight::route('POST /admin/gestionnaires', function () {
         if (Utilisateur::emailExists($database, $email)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
-            AuditLog::transaction($database, function () use (
+            $managerId = AuditLog::transaction($database, function () use (
                 $database,
                 $actor,
                 $name,
                 $email,
                 $password
-            ): void {
+            ): int {
                 $managerId = Utilisateur::createManager($database, trim($name), $email, $password);
                 AuditLog::record(
                     $database,
@@ -591,7 +404,10 @@ Flight::route('POST /admin/gestionnaires', function () {
                     'utilisateur',
                     $managerId
                 );
+
+                return $managerId;
             });
+            Email::notifyAccount($database, $managerId, 'compte_creation');
             $_SESSION['flash_message'] = 'Le compte gestionnaire a été créé.';
             Flight::redirect('/admin/gestionnaires');
             return;
@@ -670,13 +486,13 @@ Flight::route('POST /admin/utilisateurs', function () {
         if (Utilisateur::emailExists($database, $email)) {
             $error = 'Cette adresse e-mail est déjà utilisée.';
         } else {
-            AuditLog::transaction($database, function () use (
+            $userId = AuditLog::transaction($database, function () use (
                 $database,
                 $actor,
                 $name,
                 $email,
                 $password
-            ): void {
+            ): int {
                 $userId = Utilisateur::createUser($database, $name, $email, $password);
                 AuditLog::record(
                     $database,
@@ -685,7 +501,10 @@ Flight::route('POST /admin/utilisateurs', function () {
                     'utilisateur',
                     $userId
                 );
+
+                return $userId;
             });
+            Email::notifyAccount($database, $userId, 'compte_creation');
             $_SESSION['flash_message'] = 'Le compte utilisateur a été créé.';
             Flight::redirect('/admin/utilisateurs');
             return;
@@ -773,6 +592,8 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
         } elseif ($roleChanged && (int) $actor['id'] === $userId) {
             $error = 'Vous ne pouvez pas modifier votre propre rôle.';
         } else {
+            $accountChanged = $name !== $account['nom']
+                || strcasecmp($email, $account['email']) !== 0;
             $database->beginTransaction();
 
             try {
@@ -801,7 +622,10 @@ Flight::route('POST /admin/utilisateurs/@id', function ($id) {
                 throw $exception;
             }
 
-            $_SESSION['flash_message'] = 'Le compte a été modifié.';
+            if ($accountChanged) {
+                Email::notifyAccount($database, $userId, 'compte_modification');
+            }
+            $_SESSION['flash_message'] = 'Le compte utilisateur a été modifié.';
             Flight::redirect('/admin/utilisateurs');
             return;
         }

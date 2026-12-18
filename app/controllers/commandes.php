@@ -443,6 +443,7 @@ Flight::route('POST /commandes', function () {
         throw $exception;
     }
 
+    Email::notifyReservation($database, (int) $orderId, 'reservation_confirmation');
     $_SESSION['flash_message'] = 'La commande a été créée.';
     Flight::redirect('/commandes/' . $orderId);
 });
@@ -583,6 +584,13 @@ Flight::route('POST /commandes/@id/statut', function ($id) {
         Flight::app()->response()->status(409);
         $error = 'Ce changement de statut n’est pas autorisé.';
     } else {
+        if ($newStatus === 'confirmee' || $newStatus === 'annulee') {
+            Email::notifyReservation(
+                Flight::app()->get('db'),
+                (int) $orderId,
+                $newStatus === 'confirmee' ? 'reservation_confirmation' : 'reservation_annulation'
+            );
+        }
         $_SESSION['flash_message'] = 'Le statut de la commande a été mis à jour.';
         Flight::redirect('/commandes/' . (int) $orderId);
         return;

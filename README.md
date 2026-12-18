@@ -21,7 +21,7 @@ php -S 127.0.0.1:8000 -t public
 Ouvrir ensuite <http://127.0.0.1:8000>. Le point d'entrée est `public/index.php`.
 
 Le test ciblé des réservations et de la migration SQLite s'exécute avec `php tests/seat_reservations.php`.
-Le test de la réinitialisation de mot de passe et des filtres du journal s'exécute avec `php tests/password_reset.php`.
+Le test de la réinitialisation simulée, des limites de demandes et de la compatibilité de sa migration s'exécute avec `php tests/password_reset.php`.
 Le test des préférences, des alertes, des suppressions définitives et de l'idempotence s'exécute avec `php tests/new_features.php`.
 Le test de concurrence des sièges et des paiements s'exécute avec `php tests/payment_concurrency.php` (extension PHP `pcntl` requise). Ces tests utilisent uniquement des bases SQLite en mémoire ou temporaires.
 
@@ -41,9 +41,11 @@ L'inscription publique crée uniquement un compte avec le rôle `utilisateur`. L
 
 L'administrateur peut créer des comptes gestionnaires ainsi que rechercher, créer et modifier les informations des comptes utilisateurs ordinaires. Depuis la modification d'un compte utilisateur, il peut aussi changer son rôle (`utilisateur`, `gestionnaire` ou `administrateur`) ; le changement est journalisé et il ne peut pas modifier son propre rôle. Les gestionnaires ne gèrent pas les comptes ni les rôles.
 
-Le seeder crée les comptes de démonstration, dont le premier administrateur local, et affiche leurs mots de passe générés une seule fois dans le terminal. Cette méthode est réservée au développement local. Il n'existe pas de procédure automatique de création du premier administrateur en production; ne pas utiliser les comptes de démonstration en production.
+Le seeder crée les comptes de démonstration, dont le premier administrateur local, et affiche leurs mots de passe générés une seule fois dans le terminal. Cette méthode est réservée au développement local. Il n'existe pas de procédure automatique de création du premier administrateur en production; ne pas utiliser les comptes de démonstration en production. La réinitialisation du mot de passe par e-mail est simulée localement : le lien est enregistré dans un e-mail simulé consultable après la demande, sans envoi réel. Les jetons sont stockés sous forme d'empreinte, expirent après 30 minutes et ne sont utilisables qu'une seule fois.
 
-La réinitialisation du mot de passe est disponible sur `/mot-de-passe-oublie`, puis via le lien reçu sur `/reinitialiser-mot-de-passe`. Le jeton est aléatoire (32 octets), stocké haché en SHA-256, valable une heure et à usage unique. Le message affiché est identique que l'adresse existe ou non, et les demandes sont limitées à trois par quinze minutes par adresse e-mail et par adresse IP. En développement, l'envoi est simulé : le lien est écrit dans `storage/mails.log` (dossier ignoré par Git). La vérification de l'adresse e-mail reste exclue du périmètre actuel.
+La boîte `/emails` contient des e-mails simulés enregistrés localement dans SQLite; aucun courriel n'est envoyé et aucun service externe n'est utilisé. Les comptes reçoivent des messages lors de leur création, de la modification de leurs informations ou du changement de leur mot de passe. Les clients ayant un compte lié reçoivent aussi les notifications de réservation et de paiement. L'administrateur peut consulter tous les messages; les gestionnaires et utilisateurs ne voient que les leurs. Le compteur du menu reste personnel pour chaque rôle. Les avis de retard sont créés à l'ouverture de la boîte de réception, une seule fois par réservation; ils ne changent pas son statut et ne libèrent pas ses places.
+
+La vérification de l'adresse e-mail est exclue du périmètre actuel. La langue et les préférences d'affichage peuvent être enregistrées depuis `/preferences` pour les langues française et malgache.
 
 Les préférences personnelles sont accessibles à tout compte connecté sur `/preferences`. La langue (`fr` ou `mg`) et l'affichage des alertes du tableau de bord sont enregistrés côté serveur dans `user_preferences`, donc retrouvés à chaque connexion et depuis un autre navigateur. La traduction couvre les libellés principaux de la navigation, du tableau de bord et de la page de préférences; les messages métier détaillés restent en français.
 

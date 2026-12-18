@@ -1,0 +1,339 @@
+openapi: 3.0.3
+info:
+  title: API Taxi Brousse
+  version: 2.0.0
+  description: |
+    API REST de gestion des commandes. La version v1 est dépréciée
+    (retrait prévu le 30 juin 2027) ; la version v2 est stable.
+servers:
+  - url: http://localhost:8000
+paths:
+  /api:
+    get:
+      summary: Versions disponibles de l'API
+      responses:
+        '200':
+          description: Liste des versions et de leur état
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  versions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        version: { type: string, example: v2 }
+                        url: { type: string, example: /api/v2 }
+                        etat: { type: string, example: stable }
+                        accept: { type: string, example: application/vnd.taxi-brousse.v2+json }
+  /api/v1/commandes:
+    get:
+      summary: Liste des commandes (v1, dépréciée)
+      responses:
+        '200':
+          description: Tableau brut de commandes
+          headers:
+            Deprecation: { schema: { type: string, example: 'true' } }
+            Sunset: { schema: { type: string, example: 'Wed, 30 Jun 2027 23:59:59 GMT' } }
+            Link: { schema: { type: string, example: '</api/v2>; rel="successor-version"' } }
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CommandeV1' }
+    post:
+      summary: Créer une commande (v1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommandeInput' }
+      responses:
+        '201':
+          description: Commande créée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: integer }
+        '400':
+          description: Validation invalide
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV1' }
+  /api/v1/commandes/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      summary: Consulter une commande (v1)
+      responses:
+        '200':
+          description: Commande brute
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandeV1' }
+        '404':
+          description: Commande introuvable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV1' }
+    put:
+      summary: Modifier une commande (v1)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommandeInput' }
+      responses:
+        '200':
+          description: Commande modifiée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandeV1' }
+        '400':
+          description: Validation invalide
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV1' }
+        '404':
+          description: Commande introuvable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV1' }
+    delete:
+      summary: Supprimer une commande (v1)
+      responses:
+        '204':
+          description: Commande supprimée, corps vide
+        '404':
+          description: Commande introuvable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV1' }
+  /api/v2/commandes:
+    get:
+      summary: Liste paginée et filtrable des commandes (v2)
+      parameters:
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limite' }
+        - { $ref: '#/components/parameters/Statut' }
+      responses:
+        '200':
+          description: Liste enveloppée avec métadonnées
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ListeCommandesV2' }
+        '400':
+          description: Paramètres invalides
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV2' }
+    post:
+      summary: Créer une commande (v2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommandeInput' }
+      responses:
+        '201':
+          description: Commande créée
+          headers:
+            Location:
+              schema: { type: string, example: /api/v2/commandes/4 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnveloppeCommandeV2' }
+        '400':
+          description: Validation invalide
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV2' }
+  /api/v2/commandes/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/Id' }
+    get:
+      summary: Consulter une commande (v2)
+      responses:
+        '200':
+          description: Commande enveloppée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnveloppeCommandeV2' }
+        '404':
+          description: Commande introuvable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV2' }
+    put:
+      summary: Modifier une commande (v2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CommandeInput' }
+      responses:
+        '200':
+          description: Commande modifiée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EnveloppeCommandeV2' }
+        '400':
+          description: Validation invalide
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV2' }
+        '404':
+          description: Commande introuvable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV2' }
+    delete:
+      summary: Supprimer une commande (v2)
+      responses:
+        '204':
+          description: Commande supprimée, corps vide
+        '404':
+          description: Commande introuvable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV2' }
+        '409':
+          description: Suppression impossible
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV2' }
+  /api/commandes:
+    get:
+      summary: Liste avec négociation Accept (v1 ou v2)
+      parameters:
+        - { $ref: '#/components/parameters/AcceptVersion' }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/Limite' }
+        - { $ref: '#/components/parameters/Statut' }
+      responses:
+        '200':
+          description: Réponse v1 ou v2 selon Accept (v2 par défaut)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: '#/components/schemas/ListeCommandesV2' }
+                  - type: array
+                    items: { $ref: '#/components/schemas/CommandeV1' }
+        '406':
+          description: Version demandée non prise en charge
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErreurV2' }
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    Page:
+      name: page
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limite:
+      name: limite
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 10 }
+    Statut:
+      name: statut
+      in: query
+      required: false
+      schema: { type: string, enum: [en_attente, confirmee, annulee] }
+    AcceptVersion:
+      name: Accept
+      in: header
+      required: false
+      schema:
+        type: string
+        default: application/vnd.taxi-brousse.v2+json
+        example: application/vnd.taxi-brousse.v2+json
+      description: application/vnd.taxi-brousse.v1+json ou application/vnd.taxi-brousse.v2+json
+  schemas:
+    Montant:
+      type: object
+      required: [valeur, devise]
+      properties:
+        valeur: { type: integer, example: 25000 }
+        devise: { type: string, example: MGA }
+    CommandeInput:
+      type: object
+      required: [client_id]
+      properties:
+        client_id: { type: integer, example: 1 }
+        date_commande: { type: string, example: '2026-02-01' }
+        date_cmd:
+          type: string
+          description: Alias d'entrée accepté en v2 pour date_commande
+          example: '2026-02-01'
+        statut: { type: string, enum: [en_attente, confirmee, annulee] }
+        date_limite_paiement: { type: string, nullable: true }
+    CommandeV1:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        client_id: { type: integer, example: 1 }
+        date_commande: { type: string, example: '2026-01-15 10:00:00' }
+        date_limite_paiement: { type: string, nullable: true }
+        statut: { type: string, example: en_attente }
+        client_nom: { type: string, nullable: true }
+        client_email: { type: string, nullable: true }
+        paiement_id: { type: integer, nullable: true }
+        date_paiement: { type: string, nullable: true }
+    CommandeV2:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        client_id: { type: integer, example: 1 }
+        montant: { $ref: '#/components/schemas/Montant' }
+        statut: { type: string, example: en_attente }
+        date_commande: { type: string, example: '2026-01-15 10:00:00' }
+        date_limite_paiement: { type: string, nullable: true }
+        client_nom: { type: string, nullable: true }
+        client_email: { type: string, nullable: true }
+        paiement_id: { type: integer, nullable: true }
+        date_paiement: { type: string, nullable: true }
+    Meta:
+      type: object
+      properties:
+        page: { type: integer, example: 1 }
+        limite: { type: integer, example: 10 }
+        total: { type: integer, example: 42 }
+    ListeCommandesV2:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/CommandeV2' }
+        meta: { $ref: '#/components/schemas/Meta' }
+    EnveloppeCommandeV2:
+      type: object
+      properties:
+        data: { $ref: '#/components/schemas/CommandeV2' }
+    ErreurV1:
+      type: object
+      properties:
+        erreur: { type: string, example: Commande introuvable }
+    ErreurV2:
+      type: object
+      properties:
+        erreur:
+          type: object
+          properties:
+            code: { type: string, example: VALIDATION }
+            message: { type: string }
+            champs:
+              type: object
+              additionalProperties: { type: string }
+              example: { client_id: obligatoire }

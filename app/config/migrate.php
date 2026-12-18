@@ -1,5 +1,89 @@
 <?php
 
+function migratePasswordResetTable(PDO $database): void
+{
+    $tableExists = $database->query(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'password_resets'"
+    )->fetchColumn();
+    if (!$tableExists) {
+        return;
+    }
+
+    $columns = array_column(
+        $database->query('PRAGMA table_info(password_resets)')->fetchAll(PDO::FETCH_ASSOC),
+        'name'
+    );
+    $requiredColumns = [
+        'utilisateur_id', 'email', 'token_hash', 'email_id', 'date_creation',
+        'date_expiration', 'date_utilisation', 'requested_ip',
+    ];
+    if (array_diff($requiredColumns, $columns) === []) {
+        return;
+    }
+
+    $columnExpression = static function (array $available, array $names, string $fallback): string {
+        foreach ($names as $name) {
+            if (in_array($name, $available, true)) {
+                return $name;
+            }
+        }
+
+        return $fallback;
+    };
+    $hasId = in_array('id', $columns, true);
+    $id = $hasId ? 'id' : 'rowid';
+    $userId = $columnExpression($columns, ['utilisateur_id'], 'NULL');
+    if (!in_array('utilisateur_id', $columns, true) && in_array('email', $columns, true)) {
+        $userId = '(SELECT id FROM utilisateurs WHERE email = password_resets_legacy.email COLLATE NOCASE LIMIT 1)';
+    }
+    $email = $columnExpression($columns, ['email'], "(SELECT email FROM utilisateurs WHERE id = password_resets_legacy.utilisateur_id LIMIT 1)");
+    $tokenHash = $columnExpression($columns, ['token_hash'], 'NULL');
+    $emailId = $columnExpression($columns, ['email_id'], 'NULL');
+    $createdAt = $columnExpression($columns, ['date_creation', 'created_at'], 'CURRENT_TIMESTAMP');
+    $expiresAt = $columnExpression($columns, ['date_expiration', 'expires_at'], 'NULL');
+    $usedAt = $columnExpression($columns, ['date_utilisation', 'used_at'], 'NULL');
+    $requestedIp = $columnExpression($columns, ['requested_ip'], 'NULL');
+
+    $database->exec('PRAGMA foreign_keys = OFF');
+    try {
+        $database->beginTransaction();
+        $database->exec('DROP TABLE IF EXISTS password_resets_migration');
+        $database->exec(
+            'CREATE TABLE password_resets_migration (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                utilisateur_id INTEGER,
+                email TEXT NOT NULL COLLATE NOCASE,
+                token_hash TEXT UNIQUE,
+                email_id INTEGER,
+                date_creation TEXT NOT NULL,
+                date_expiration TEXT,
+                date_utilisation TEXT,
+                requested_ip TEXT,
+                FOREIGN KEY (utilisateur_id) REFERENCES utilisateurs(id) ON DELETE SET NULL,
+                FOREIGN KEY (email_id) REFERENCES emails(id) ON DELETE SET NULL
+            )'
+        );
+        $database->exec(
+            "INSERT INTO password_resets_migration
+                (id, utilisateur_id, email, token_hash, email_id, date_creation,
+                 date_expiration, date_utilisation, requested_ip)
+             SELECT $id, $userId, COALESCE($email, ''), $tokenHash, $emailId,
+                    COALESCE($createdAt, CURRENT_TIMESTAMP), $expiresAt, $usedAt, $requestedIp
+             FROM password_resets AS password_resets_legacy"
+        );
+        $database->exec('DROP TABLE password_resets');
+        $database->exec('ALTER TABLE password_resets_migration RENAME TO password_resets');
+        $database->commit();
+    } catch (Throwable $exception) {
+        if ($database->inTransaction()) {
+            $database->rollBack();
+        }
+        throw $exception;
+    } finally {
+        $database->exec('PRAGMA foreign_keys = ON');
+    }
+}
+
 function migrateDatabase(PDO $database, string $schemaPath): void
 {
     $productTableExists = $database->query(
@@ -36,6 +120,11 @@ function migrateDatabase(PDO $database, string $schemaPath): void
             );
         }
     }
+
+    migratePasswordResetTable($database);
+
+    // Remplace l'ancien index global par un index de déduplication par destinataire.
+    $database->exec('DROP INDEX IF EXISTS idx_emails_retard_commande_unique');
 
     $ordersTableExists = $database->query(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'commandes'"

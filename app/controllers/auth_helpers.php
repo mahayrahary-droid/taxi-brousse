@@ -215,6 +215,9 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
 {
     $user = currentUser();
     $csrfToken = csrfToken();
+    $unreadEmailCount = $user === null
+        ? 0
+        : Email::unreadCount(Flight::app()->get('db'), (int) $user['id']);
     $preferences = $data['preferences'] ?? ($user
         ? Preference::get(Flight::app()->get('db'), (int) $user['id'])
         : Preference::defaults());
@@ -240,6 +243,9 @@ function renderPage(string $viewFile, string $pageTitle, string $layout = 'main'
     $orderLines = $data['orderLines'] ?? [];
     $payment = $data['payment'] ?? null;
     $receipt = $data['receipt'] ?? null;
+    $emails = $data['emails'] ?? [];
+    $email = $data['email'] ?? null;
+    $emailCategory = $data['emailCategory'] ?? '';
     $paymentStatus = $data['paymentStatus'] ?? '';
     $isPaymentLate = $data['isPaymentLate'] ?? false;
     $orderStatuses = $data['orderStatuses'] ?? [];
@@ -304,30 +310,4 @@ function renderNotFoundPage(): void
     http_response_code(404);
     Flight::app()->response()->status(404);
     renderPage('errors/404.php', 'Page introuvable');
-}
-
-function passwordResetLink(string $token): string
-{
-    $secure = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
-    $scheme = $secure ? 'https' : 'http';
-    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-
-    return $scheme . '://' . $host . '/reinitialiser-mot-de-passe/' . rawurlencode($token);
-}
-
-function sendPasswordResetLink(string $email, string $link): void
-{
-    $path = dirname(__DIR__, 2) . '/storage/mails.log';
-    $directory = dirname($path);
-    if (!is_dir($directory)) {
-        mkdir($directory, 0775, true);
-    }
-
-    $entry = sprintf(
-        "[%s] Destinataire : %s\nLien de réinitialisation : %s\n\n",
-        DateMetier::nowForDatabase(),
-        $email,
-        $link
-    );
-    file_put_contents($path, $entry, FILE_APPEND | LOCK_EX);
 }

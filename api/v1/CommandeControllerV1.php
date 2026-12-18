@@ -5,7 +5,10 @@ class CommandeControllerV1
     public static function lister(): void
     {
         $database = Flight::app()->get('db');
-        $liste = Commande::lister($database);
+        $liste = array_map(
+            [CommandePresenterV1::class, 'presenter'],
+            Commande::lister($database)
+        );
 
         Reponse::ok($liste);
     }
@@ -25,7 +28,7 @@ class CommandeControllerV1
             return;
         }
 
-        Reponse::ok($order);
+        Reponse::ok(CommandePresenterV1::presenter($order));
     }
 
     public static function creer(): void
@@ -100,7 +103,13 @@ class CommandeControllerV1
             return;
         }
 
-        Reponse::ok(Commande::trouver($database, $orderId));
+        $modifiee = Commande::trouver($database, $orderId);
+        if ($modifiee === null) {
+            Reponse::erreur('Commande introuvable', 404);
+            return;
+        }
+
+        Reponse::ok(CommandePresenterV1::presenter($modifiee));
     }
 
     public static function supprimer($id): void

@@ -32,20 +32,37 @@ require dirname(__DIR__) . '/app/models/Categorie.php';
 require dirname(__DIR__) . '/app/models/Produit.php';
 require dirname(__DIR__) . '/app/models/Commande.php';
 require dirname(__DIR__) . '/app/models/Paiement.php';
+require dirname(__DIR__) . '/app/models/Email.php';
 require dirname(__DIR__) . '/app/models/Dashboard.php';
 require dirname(__DIR__) . '/app/controllers/auth_helpers.php';
 require dirname(__DIR__) . '/app/controllers/auth.php';
+require dirname(__DIR__) . '/app/controllers/password_reset.php';
 require dirname(__DIR__) . '/app/controllers/clients.php';
 require dirname(__DIR__) . '/app/controllers/catalogue.php';
 require dirname(__DIR__) . '/app/controllers/commandes.php';
 require dirname(__DIR__) . '/app/controllers/paiements.php';
+require dirname(__DIR__) . '/app/controllers/emails.php';
 require dirname(__DIR__) . '/api/Reponse.php';
+require dirname(__DIR__) . '/api/DeprecationMiddleware.php';
+require dirname(__DIR__) . '/api/ApiVersionDispatcher.php';
+require dirname(__DIR__) . '/api/ApiController.php';
+require dirname(__DIR__) . '/api/v1/CommandePresenterV1.php';
 require dirname(__DIR__) . '/api/v1/CommandeControllerV1.php';
+require dirname(__DIR__) . '/api/v2/CommandePresenterV2.php';
 require dirname(__DIR__) . '/api/v2/CommandeControllerV2.php';
 require dirname(__DIR__) . '/api/routes.php';
 
+Flight::before('start', function (): void {
+    Flight::response()->header('X-API-Version', '2');
+});
+
 Flight::map('notFound', function () {
-    if (str_starts_with((string) Flight::request()->url, '/api')) {
+    $url = (string) Flight::request()->url;
+    if (str_starts_with($url, '/api/v2')) {
+        Reponse::erreurV2('INTROUVABLE', 'Route introuvable', 404);
+        return;
+    }
+    if (str_starts_with($url, '/api')) {
         Reponse::erreur('Route introuvable', 404);
         return;
     }
@@ -53,7 +70,12 @@ Flight::map('notFound', function () {
 });
 
 Flight::map('methodNotFound', function () {
-    if (str_starts_with((string) Flight::request()->url, '/api')) {
+    $url = (string) Flight::request()->url;
+    if (str_starts_with($url, '/api/v2')) {
+        Reponse::erreurV2('METHODE_NON_AUTORISEE', 'Méthode non autorisée', 405);
+        return;
+    }
+    if (str_starts_with($url, '/api')) {
         Reponse::erreur('Méthode non autorisée', 405);
         return;
     }
